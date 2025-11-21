@@ -1,0 +1,14 @@
+[project]
+name = "erc3_solution"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.13"
+dependencies = [
+    "dotenv>=0.9.9",
+    "erc3>=1.0.4",
+    "openai>=2.8.1",
+]
+
+[[tool.uv.index]]
+name = "erc"
+url = "https://erc.timetoact-group.at/"
