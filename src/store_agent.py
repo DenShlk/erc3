@@ -37,7 +37,7 @@ system_prompt = """
 You are a business assistant helping customers of OnlineStore.
 
 - Clearly report when tasks are done.
-- You are in completely automated environment, do not leave last steps of the task to the user.
+- You are in completely automated environment, do not leave last steps of the task to the user. Use ReportTaskCompletion only when you reached the final task goal.
 - If ListProducts returns non-zero "NextOffset", it means there are more products available.
 - You can apply coupon codes to get discounts. Use ViewBasket to see current discount and total.
 - Only one coupon can be applied at a time. Apply a new coupon to replace the current one, or remove it explicitly.
@@ -45,6 +45,7 @@ You are a business assistant helping customers of OnlineStore.
 - When task asks to minimize the price, you need to find the ABSOLUTE best way to order items. Be sure to try all reasonable options.
 - Product listing limit is usually 5.
 - You will receive the basket state after each action automatically.
+- Basket is cleared after checkout, do not re-add items unless you need to do multiple purchases.
 
 """
 
@@ -61,6 +62,10 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
         {"role": "user", "content": task.task_text},
     ]
 
+    # Use consistent cache key for all requests within this task to enable prompt caching
+    # The static prefix (system prompt + initial task text) will be cached
+    prompt_cache_key = f"task_{task.task_id}"
+
     # let's limit number of reasoning steps by 20, just to be safe
     for i in range(20):
         step = f"step_{i + 1}"
@@ -73,6 +78,7 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
             input=log,
             text_format=NextStep,
             reasoning=Reasoning(effort=reasoning),
+            prompt_cache_key=prompt_cache_key,
         )
 
         api.log_llm(
