@@ -1,0 +1,19 @@
+model_list:
+  - model_name: "openai/*"
+    litellm_params:
+      model: "openai/*"
+      api_key: os.environ/OPENAI_API_KEY
+
+litellm_settings:
+  master_key: "my-litellm-master-key"
+  cache: true
+  cache_params:
+    type: disk
+    disk_cache_dir: ./.litellm_cache
+    ttl: null  # null means unlimited TTL
+    supported_call_types:
+      - "completion"
+      - "acompletion"
+      - "responses"
+      - "aresponses"
+

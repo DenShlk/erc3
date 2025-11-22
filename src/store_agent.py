@@ -7,7 +7,12 @@ from pydantic import BaseModel, Field
 from erc3 import store, ApiException, TaskInfo, ERC3
 from openai import OpenAI
 
-client = OpenAI()
+# Use LiteLLM proxy endpoint for caching
+LITELLM_PROXY_URL = "http://localhost:4000"
+client = OpenAI(
+    base_url=f"{LITELLM_PROXY_URL}/v1",
+    api_key="my-litellm-master-key",
+)
 
 class ReportTaskCompletion(BaseModel):
     tool: Literal["report_completion"]
@@ -64,7 +69,7 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
 
     # Use consistent cache key for all requests within this task to enable prompt caching
     # The static prefix (system prompt + initial task text) will be cached
-    prompt_cache_key = f"task_{task.task_id}"
+    prompt_cache_key = f"task_{task.spec_id}"
 
     # let's limit number of reasoning steps by 20, just to be safe
     for i in range(20):
