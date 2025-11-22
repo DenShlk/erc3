@@ -1,6 +1,9 @@
 import textwrap
+import traceback
+
 from dotenv import load_dotenv
 from erc3 import ERC3
+from openai.types import ReasoningEffort
 
 load_dotenv()
 
@@ -10,18 +13,24 @@ from store_agent import run_agent
 
 client = OpenAI()
 core = ERC3()
-MODEL_ID = "gpt-4o"
+MODEL_ID = "gpt-5-nano"
+REASONING: ReasoningEffort = "low"
 
-# Start session with metadata
-res = core.start_session(
-    benchmark="store",
-    workspace="my",
-    name="Simple SGR Agent",
-    architecture=f"NextStep SGR Agent with OpenAI {MODEL_ID}",
-    flags=["sgr"],
-)
+# continue_session = 'ssn-42JoB2cetrcanxs5mbjBeH'
+continue_session = ''
+session = continue_session
+if not continue_session:
+    # Start session with metadata
+    res = core.start_session(
+        benchmark="store",
+        workspace="my",
+        name="Simple SGR Agent",
+        architecture=f"NextStep SGR Agent with OpenAI {MODEL_ID} ({REASONING})",
+        flags=["sgr"],
+    )
+    session = res.session_id
 
-status = core.session_status(res.session_id)
+status = core.session_status(session)
 print(f"Session has {len(status.tasks)} tasks")
 
 for task in status.tasks:
@@ -34,13 +43,13 @@ for task in status.tasks:
     # start the task
     core.start_task(task)
     try:
-        run_agent(MODEL_ID, core, task)
+        run_agent(MODEL_ID, core, task, reasoning=REASONING)
     except Exception as e:
-        print(e)
+        traceback.print_exc()
     result = core.complete_task(task)
     if result.eval:
         explain = textwrap.indent(result.eval.logs, "  ")
         print(f"\nSCORE: {result.eval.score}\n{explain}\n")
 
-core.submit_session(res.session_id)
+core.submit_session(session)
 
