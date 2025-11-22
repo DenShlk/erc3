@@ -1,4 +1,5 @@
 import json
+import os
 import time
 from typing import Annotated, List, Union, Literal
 from annotated_types import MaxLen, MinLen
@@ -22,7 +23,7 @@ class ReportTaskCompletion(BaseModel):
 class NextStep(BaseModel):
     current_state: str
     # we'll use only the first step, discarding all the rest.
-    plan_remaining_steps_brief: Annotated[List[str], MinLen(1), MaxLen(5)] =  Field(..., description="explain your thoughts on how to accomplish - what steps to execute")
+    plan_remaining_steps_brief: Annotated[List[str], MinLen(1), MaxLen(2)] =  Field(..., description="explain your thoughts on how to accomplish - what steps to execute")
     # now let's continue the cascade and check with LLM if the task is done
     task_completed: bool
     # Routing to one of the tools to execute the first remaining step
@@ -42,15 +43,17 @@ system_prompt = """
 You are a business assistant helping customers of OnlineStore.
 
 - Clearly report when tasks are done.
-- You are in completely automated environment, do not leave last steps of the task to the user. Use ReportTaskCompletion only when you reached the final task goal.
+- You are in completely automated environment, do not leave last steps of the task to the user. Use ReportTaskCompletion only when you reached the final task goal and want to finish. You will not be able to do any further actions after reporting.
 - If ListProducts returns non-zero "NextOffset", it means there are more products available.
 - You can apply coupon codes to get discounts. Use ViewBasket to see current discount and total.
 - Only one coupon can be applied at a time. Apply a new coupon to replace the current one, or remove it explicitly.
 - Some coupons might activate only when certain conditions are met. If coupon rules are not available, try playing around to guess how it works, it usually follows some logic.
-- When task asks to minimize the price, you need to find the ABSOLUTE best way to order items. Be sure to try all reasonable options.
-- Product listing limit is usually 5.
+- When task asks to minimize the price, you need to find the ABSOLUTE best way to order items. Be sure to try all reasonable options: view all available items, try to use all coupons (even if it means adding additional items but results in lower total price).
+- Product listing max limit is usually 5.
 - You will receive the basket state after each action automatically.
 - Basket is cleared after checkout, do not re-add items unless you need to do multiple purchases.
+- Strictly follow the task, do not replace items if it is not allowed by the task. 
+- Some tasks can be impossible to complete, in such cases report completition without checking out. However, make sure you tried all available options first. 
 
 """
 

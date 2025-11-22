@@ -33,8 +33,14 @@ if not continue_session:
 status = core.session_status(session)
 print(f"Session has {len(status.tasks)} tasks")
 
+interseting_tasks = [
+    'soda_pack_optimizer',
+    'product_doesnt_exist',
+    'hidden_cheap_gpu',
+]
+
 for task in status.tasks:
-    if task.spec_id != 'printer_bundle_add_paper_for_coupon':
+    if interseting_tasks and task.spec_id not in interseting_tasks:
         continue
 
     print("="*40)
