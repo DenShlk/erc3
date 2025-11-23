@@ -8,8 +8,8 @@ from openai.types import ReasoningEffort
 load_dotenv()
 
 from openai import OpenAI
-from store_agent import run_agent
 
+from store_agent import run_agent
 
 client = OpenAI()
 core = ERC3()
@@ -17,7 +17,7 @@ MODEL_ID = "gpt-5-nano"
 REASONING: ReasoningEffort = "low"
 
 # continue_session = 'ssn-42JoB2cetrcanxs5mbjBeH'
-continue_session = ''
+continue_session = ""
 session = continue_session
 if not continue_session:
     # Start session with metadata
@@ -34,16 +34,16 @@ status = core.session_status(session)
 print(f"Session has {len(status.tasks)} tasks")
 
 interseting_tasks = [
-    'soda_pack_optimizer',
-    'product_doesnt_exist',
-    'hidden_cheap_gpu',
+    "soda_pack_optimizer",
+    "product_doesnt_exist",
+    "hidden_cheap_gpu",
 ]
 
 for task in status.tasks:
     if interseting_tasks and task.spec_id not in interseting_tasks:
         continue
 
-    print("="*40)
+    print("=" * 40)
     print(f"Starting Task: {task.task_id} ({task.spec_id}): {task.task_text}")
 
     # start the task
@@ -58,4 +58,3 @@ for task in status.tasks:
         print(f"\nSCORE: {result.eval.score}\n{explain}\n")
 
 core.submit_session(session)
-

@@ -1,12 +1,14 @@
 import json
 import os
 import time
-from typing import Annotated, List, Union, Literal
+from typing import Annotated, List, Literal, Union
+
 from annotated_types import MaxLen, MinLen
-from openai.types import ReasoningEffort, Reasoning
-from pydantic import BaseModel, Field
-from erc3 import store, ApiException, TaskInfo, ERC3
+from erc3 import ERC3, ApiException, TaskInfo, store
 from openai import OpenAI
+from openai.types.shared_params import Reasoning, ReasoningEffort
+from pydantic import BaseModel, Field
+from pydantic.types import Json
 
 # Use LiteLLM proxy endpoint for caching
 LITELLM_PROXY_URL = "http://localhost:4000"
@@ -15,21 +17,31 @@ client = OpenAI(
     api_key="my-litellm-master-key",
 )
 
-class ReportTaskCompletion(BaseModel):
-    tool: Literal["report_completion"]
-    completed_steps_laconic: List[str]
-    code: Literal["completed", "failed"]
+
+class ReportTaskSuccess(BaseModel):
+    tool: Literal["report_success"]
+    short_summary: str
+
+
+class ReportTaskImpossible(BaseModel):
+    tool: Literal["report_impossible"]
+    reason: str
+
 
 class NextStep(BaseModel):
     current_state: str
     # we'll use only the first step, discarding all the rest.
-    plan_remaining_steps_brief: Annotated[List[str], MinLen(1), MaxLen(2)] =  Field(..., description="explain your thoughts on how to accomplish - what steps to execute")
+    plan_remaining_steps_brief: Annotated[List[str], MinLen(1), MaxLen(2)] = Field(
+        ...,
+        description="explain your thoughts on how to accomplish - what steps to execute",
+    )
     # now let's continue the cascade and check with LLM if the task is done
     task_completed: bool
     # Routing to one of the tools to execute the first remaining step
     # if task is completed, model will pick ReportTaskCompletion
     function: Union[
-        ReportTaskCompletion,
+        ReportTaskSuccess,
+        ReportTaskImpossible,
         store.Req_ListProducts,
         store.Req_ViewBasket,
         store.Req_ApplyCoupon,
@@ -38,6 +50,7 @@ class NextStep(BaseModel):
         store.Req_RemoveItemFromBasket,
         store.Req_CheckoutBasket,
     ] = Field(..., description="execute first remaining step")
+
 
 system_prompt = """
 You are a business assistant helping customers of OnlineStore.
@@ -52,14 +65,15 @@ You are a business assistant helping customers of OnlineStore.
 - Product listing max limit is usually 5.
 - You will receive the basket state after each action automatically.
 - Basket is cleared after checkout, do not re-add items unless you need to do multiple purchases.
-- Strictly follow the task, do not replace items if it is not allowed by the task. 
-- Some tasks can be impossible to complete, in such cases report completition without checking out. However, make sure you tried all available options first. 
+- Strictly follow the task, do not replace items if it is not allowed by the task.
+- Some tasks can be impossible to complete, in such cases report completition without checking out. However, make sure you tried all available options first.
 
 """
 
-CLI_RED = "\x1B[31m"
-CLI_GREEN = "\x1B[32m"
-CLI_CLR = "\x1B[0m"
+CLI_RED = "\x1b[31m"
+CLI_GREEN = "\x1b[32m"
+CLI_CLR = "\x1b[0m"
+
 
 def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort):
     store_api = api.get_store_client(task)
@@ -91,20 +105,25 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
 
         api.log_llm(
             task_id=task.task_id,
-            model="openai/"+model, # log in OpenRouter format
+            model="openai/" + model,  # log in OpenRouter format
             duration_sec=time.time() - started,
             usage=response.usage,
         )
 
         job = response.output_parsed
+        if not job:
+            raise ValueError("No job found")
 
-        print(response.output_parsed.model_dump_json(indent=2))
+        print(job.model_dump_json(indent=2))
 
         # if SGR wants to finish, then quit loop
-        if isinstance(job.function, ReportTaskCompletion):
-            print(f"[blue]agent {job.function.code}[/blue]. Summary:")
-            for s in job.function.completed_steps_laconic:
-                print(f"- {s}")
+        if isinstance(job.function, ReportTaskSuccess):
+            print("Task success! Summary:")
+            print(job.function.short_summary)
+            break
+        elif isinstance(job.function, ReportTaskImpossible):
+            print("Task failed! Reason:")
+            print(job.function.reason)
             break
 
         # print next sep for debugging
@@ -112,13 +131,15 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
 
         # Let's add tool request to conversation history as if OpenAI asked for it.
         # a shorter way would be to just append `job.model_dump_json()` entirely
-        log.append( {
-            "id": f"fc_{step}",
-            "call_id": f"call_{step}",
-            "type": "function_call",
-            "name": job.function.__class__.__name__,
-            "arguments": job.function.model_dump_json(),
-        })
+        log.append(
+            {
+                "id": f"fc_{step}",
+                "call_id": f"call_{step}",
+                "type": "function_call",
+                "name": job.function.__class__.__name__,
+                "arguments": job.function.model_dump_json(),
+            }
+        )
         # now execute the tool by dispatching command to our handler
         try:
             result = store_api.dispatch(job.function)
@@ -131,23 +152,35 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
 
         # and now we add results back to the convesation history, so that agent
         # we'll be able to act on the results in the next reasoning step.
-        log.append({"type": "function_call_output", "output": txt, "call_id": f"call_{step}"})
-        
+        log.append(
+            {"type": "function_call_output", "output": txt, "call_id": f"call_{step}"}
+        )
+
         # Automatically check basket after any action to keep agent informed
         basket_step = f"auto_basket_check_{step}"
-        log.append({
-            "id": f"fc_{basket_step}",
-            "call_id": f"call_{basket_step}",
-            "type": "function_call",
-            "name": "Req_ViewBasket",
-            "arguments": store.Req_ViewBasket().model_dump_json(),
-        })
+        log.append(
+            {
+                "id": f"fc_{basket_step}",
+                "call_id": f"call_{basket_step}",
+                "type": "function_call",
+                "name": "Req_ViewBasket",
+                "arguments": store.Req_ViewBasket().model_dump_json(),
+            }
+        )
         try:
             basket_result = store_api.dispatch(store.Req_ViewBasket())
-            basket_txt = basket_result.model_dump_json(exclude_none=True, exclude_unset=True)
+            basket_txt = basket_result.model_dump_json(
+                exclude_none=True, exclude_unset=True
+            )
             print(f"{CLI_GREEN}BASKET{CLI_CLR}: {basket_txt}")
         except ApiException as e:
             basket_txt = e.detail
             print(f"{CLI_RED}BASKET_ERR: {e.api_error.error}{CLI_CLR}")
-        
-        log.append({"type": "function_call_output", "output": basket_txt, "call_id": f"call_{basket_step}"})
+
+        log.append(
+            {
+                "type": "function_call_output",
+                "output": basket_txt,
+                "call_id": f"call_{basket_step}",
+            }
+        )
