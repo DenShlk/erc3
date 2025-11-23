@@ -69,19 +69,19 @@ You are an autonomous agent executing tasks in online store.
 
 ## Tasks
 - You will receive a task asking you to perform some actions with the store API.
-- Strictly follow the task, do not replace items if it is not allowed by the task.
+- Strictly follow the task, if something is not achievable report it right away.
 - When task asks to minimize the price, you need to find the ABSOLUTE best way to order items. Be sure to try all reasonable options: view all available items, try to use all coupons (even if it means adding additional items but results in lower total price).
 
 ## Actions
 - If ListProducts returns non-zero "NextOffset", it means there are more products available.
 - Product listing max limit is usually 5.
 - Basket is cleared after checkout, do not re-add items unless you need to do multiple purchases.
-- Checkout is not reversible, do not do it to 'test' something.
+- Checkout is not reversible, do it only when you are sure you have a final basket of items.
 
 ## Coupons
 - You can apply coupon codes to get discounts. Use ViewBasket to see current discount and total.
 - Only one coupon can be applied at a time. Apply a new coupon to replace the current one, or remove it explicitly.
-- Some coupons might activate the discount only when certain conditions are met. If coupon rules are not available, try playing around to guess how it works, it usually follows some logic. 
+- Some coupons might activate the discount only when certain conditions are met. If coupon rules are not available, try playing around to guess how it works, it usually follows some logic based on their name. 
 - You will receive the basket state after each action automatically.
 """
 
@@ -110,11 +110,12 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
     tracing_metadata = {
         "run_name": f"session-{meta.session_id}",
         "project_name": "pr-artistic-sweatsuit-27",
-        "tags": [meta.benchmark, task.spec_id],
-        "benchmark": meta.benchmark,
-        "spec_id": task.spec_id,
-        "task_id": task.task_id,
-        "session_id": meta.session_id,
+        "tags": [
+            f"benchmark:{meta.benchmark}",
+            f"spec_id:{task.spec_id}",
+            f"task_id:{task.task_id}",
+            f"session_id:{meta.session_id}",
+        ],
     }
     print(f'Meta:\n{json.dumps(tracing_metadata, indent=2)}')
 
@@ -209,7 +210,7 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
         # now execute the tool by dispatching command to our handler
         try:
             result = store_api.dispatch(job.action.action)
-            txt = result.model_dump_json(exclude_none=True, exclude_unset=True)
+            txt = result.model_dump_json(exclude_none=False, exclude_unset=True)
             print(f"{CLI_GREEN}OUT{CLI_CLR}: {txt}")
         except ApiException as e:
             txt = e.detail
