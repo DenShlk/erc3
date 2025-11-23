@@ -13,7 +13,7 @@ from store_agent import run_agent
 
 client = OpenAI()
 core = ERC3()
-MODEL_ID = "gpt-5-nano"
+MODEL_ID = "gpt-5-mini"
 REASONING: ReasoningEffort = "low"
 
 # continue_session = 'ssn-42JoB2cetrcanxs5mbjBeH'
@@ -35,8 +35,8 @@ print(f"Session has {len(status.tasks)} tasks")
 
 interseting_tasks = [
     "soda_pack_optimizer",
-    "product_doesnt_exist",
-    "hidden_cheap_gpu",
+    # "product_doesnt_exist",
+    # "hidden_cheap_gpu",
 ]
 
 for task in status.tasks:

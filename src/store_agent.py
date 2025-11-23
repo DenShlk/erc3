@@ -7,7 +7,7 @@ from annotated_types import MaxLen, MinLen
 from erc3 import ERC3, ApiException, TaskInfo, store
 from openai import OpenAI
 from openai.types.shared_params import Reasoning, ReasoningEffort
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from pydantic.types import Json
 
 # Use LiteLLM proxy endpoint for caching
@@ -27,21 +27,9 @@ class ReportTaskImpossible(BaseModel):
     tool: Literal["report_impossible"]
     reason: str
 
-
-class NextStep(BaseModel):
-    current_state: str
-    # we'll use only the first step, discarding all the rest.
-    plan_remaining_steps_brief: Annotated[List[str], MinLen(1), MaxLen(2)] = Field(
-        ...,
-        description="explain your thoughts on how to accomplish - what steps to execute",
-    )
-    # now let's continue the cascade and check with LLM if the task is done
-    task_completed: bool
-    # Routing to one of the tools to execute the first remaining step
-    # if task is completed, model will pick ReportTaskCompletion
-    function: Union[
-        ReportTaskSuccess,
-        ReportTaskImpossible,
+class ApiAction(BaseModel):
+    action_type: Literal["api_call"]
+    action: Union[
         store.Req_ListProducts,
         store.Req_ViewBasket,
         store.Req_ApplyCoupon,
@@ -49,25 +37,53 @@ class NextStep(BaseModel):
         store.Req_AddProductToBasket,
         store.Req_RemoveItemFromBasket,
         store.Req_CheckoutBasket,
+    ]
+
+class ReportAction(BaseModel):
+    action_type: Literal["report"]
+    action: Union[
+        ReportTaskSuccess,
+        ReportTaskImpossible,
+    ]
+
+class NextStep(BaseModel):
+    all_products_viewed: bool
+    all_coupons_tried: bool
+    current_state: str
+    # we'll use only the first step, discarding all the rest.
+    plan_remaining_steps_brief: Annotated[List[str], MinLen(1), MaxLen(5)] = Field(
+        ...,
+        description="explain your thoughts on how to accomplish - what steps to execute. Be exact, no ambiguous, abstract, optional or theoretical statements, only what exactly you will do next",
+    )
+    ready_to_report: bool = Field(..., description="set to true when you are ready to say if task was done successfully or is impossible")
+    # Routing to one of the tools to execute the first remaining step
+    action: Union[
+        ApiAction,
+        ReportAction,
     ] = Field(..., description="execute first remaining step")
 
 
 system_prompt = """
-You are a business assistant helping customers of OnlineStore.
+# Agent
+You are an autonomous agent executing tasks in online store.
 
-- Clearly report when tasks are done.
-- You are in completely automated environment, do not leave last steps of the task to the user. Use ReportTaskCompletion only when you reached the final task goal and want to finish. You will not be able to do any further actions after reporting.
+## Tasks
+- You will receive a task asking you to perform some actions with the store API.
+- Strictly follow the task, do not replace items if it is not allowed by the task.
+- When task asks to minimize the price, you need to find the ABSOLUTE best way to order items. Be sure to try all reasonable options: view all available items, try to use all coupons (even if it means adding additional items but results in lower total price).
+
+## Actions
 - If ListProducts returns non-zero "NextOffset", it means there are more products available.
+- Product listing max limit is usually 5.
+- Basket is cleared after checkout, do not re-add items unless you need to do multiple purchases.
+
+## Coupons
 - You can apply coupon codes to get discounts. Use ViewBasket to see current discount and total.
 - Only one coupon can be applied at a time. Apply a new coupon to replace the current one, or remove it explicitly.
-- Some coupons might activate only when certain conditions are met. If coupon rules are not available, try playing around to guess how it works, it usually follows some logic.
-- When task asks to minimize the price, you need to find the ABSOLUTE best way to order items. Be sure to try all reasonable options: view all available items, try to use all coupons (even if it means adding additional items but results in lower total price).
-- Product listing max limit is usually 5.
+- Some coupons might activate the discount only when certain conditions are met. If coupon rules are not available, try playing around to guess how it works, it usually follows some logic. 
 - You will receive the basket state after each action automatically.
-- Basket is cleared after checkout, do not re-add items unless you need to do multiple purchases.
-- Strictly follow the task, do not replace items if it is not allowed by the task.
-- Some tasks can be impossible to complete, in such cases report completition without checking out. However, make sure you tried all available options first.
 
+Respond in a valid JSON.
 """
 
 CLI_RED = "\x1b[31m"
@@ -95,13 +111,22 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
 
         started = time.time()
 
-        response = client.responses.parse(
-            model=model,
-            input=log,
-            text_format=NextStep,
-            reasoning=Reasoning(effort=reasoning),
-            prompt_cache_key=prompt_cache_key,
-        )
+        try:
+            response = client.responses.parse(
+                model=model,
+                input=log,
+                text_format=NextStep,
+                reasoning=Reasoning(effort=reasoning),
+                prompt_cache_key=prompt_cache_key,
+                max_output_tokens=1500,
+            )
+        except ValidationError:
+            print("Failed to parse output 🤦")
+            log.append({
+                "role": "assistant",
+                "type": "message",
+                "content": "<Model produced invalid response, try again>",
+            })
 
         api.log_llm(
             task_id=task.task_id,
@@ -110,24 +135,25 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
             usage=response.usage,
         )
 
-        job = response.output_parsed
+        job: NextStep = response.output_parsed
         if not job:
             raise ValueError("No job found")
 
         print(job.model_dump_json(indent=2))
 
-        # if SGR wants to finish, then quit loop
-        if isinstance(job.function, ReportTaskSuccess):
-            print("Task success! Summary:")
-            print(job.function.short_summary)
-            break
-        elif isinstance(job.function, ReportTaskImpossible):
-            print("Task failed! Reason:")
-            print(job.function.reason)
-            break
+        if isinstance(job.action, ReportAction):
+            # if SGR wants to finish, then quit loop
+            if isinstance(job.action.action, ReportTaskSuccess):
+                print("Task success! Summary:")
+                print(job.action.action.short_summary)
+                break
+            if isinstance(job.action.action, ReportTaskImpossible):
+                print("Task failed! Reason:")
+                print(job.action.actiona.reason)
+                break
 
         # print next sep for debugging
-        print(job.plan_remaining_steps_brief[0], f"\n  {job.function}")
+        print(job.plan_remaining_steps_brief[0], f"\n  {job.action.action}")
 
         # Let's add tool request to conversation history as if OpenAI asked for it.
         # a shorter way would be to just append `job.model_dump_json()` entirely
@@ -136,13 +162,13 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
                 "id": f"fc_{step}",
                 "call_id": f"call_{step}",
                 "type": "function_call",
-                "name": job.function.__class__.__name__,
-                "arguments": job.function.model_dump_json(),
+                "name": job.action.action.__class__.__name__,
+                "arguments": job.action.model_dump_json(),
             }
         )
         # now execute the tool by dispatching command to our handler
         try:
-            result = store_api.dispatch(job.function)
+            result = store_api.dispatch(job.action.action)
             txt = result.model_dump_json(exclude_none=True, exclude_unset=True)
             print(f"{CLI_GREEN}OUT{CLI_CLR}: {txt}")
         except ApiException as e:
@@ -157,6 +183,7 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
         )
 
         # Automatically check basket after any action to keep agent informed
+        # TODO: do not save to log, add temporarily for each request
         basket_step = f"auto_basket_check_{step}"
         log.append(
             {
