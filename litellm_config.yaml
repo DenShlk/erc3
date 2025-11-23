@@ -16,4 +16,6 @@ litellm_settings:
       - "acompletion"
       - "responses"
       - "aresponses"
+  callbacks: ["langsmith"]
+  langsmith_batch_size: 1
 

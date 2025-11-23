@@ -9,7 +9,7 @@ load_dotenv()
 
 from openai import OpenAI
 
-from store_agent import run_agent
+from store_agent import run_agent, RunMeta
 
 client = OpenAI()
 core = ERC3()
@@ -34,7 +34,7 @@ status = core.session_status(session)
 print(f"Session has {len(status.tasks)} tasks")
 
 interseting_tasks = [
-    "soda_pack_optimizer",
+    # "soda_pack_optimizer",
     # "product_doesnt_exist",
     # "hidden_cheap_gpu",
 ]
@@ -49,7 +49,7 @@ for task in status.tasks:
     # start the task
     core.start_task(task)
     try:
-        run_agent(MODEL_ID, core, task, reasoning=REASONING)
+        run_agent(MODEL_ID, core, task, reasoning=REASONING, meta=RunMeta(benchmark=status.benchmark, session_id=session))
     except Exception as e:
         traceback.print_exc()
     result = core.complete_task(task)

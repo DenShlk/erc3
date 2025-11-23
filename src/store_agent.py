@@ -82,7 +82,6 @@ You are an autonomous agent executing tasks in online store.
 - Only one coupon can be applied at a time. Apply a new coupon to replace the current one, or remove it explicitly.
 - Some coupons might activate the discount only when certain conditions are met. If coupon rules are not available, try playing around to guess how it works, it usually follows some logic. 
 - You will receive the basket state after each action automatically.
-
 """
 
 CLI_RED = "\x1b[31m"
@@ -90,7 +89,11 @@ CLI_GREEN = "\x1b[32m"
 CLI_CLR = "\x1b[0m"
 
 
-def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort):
+class RunMeta(BaseModel):
+    benchmark: str
+    session_id: str
+
+def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort, meta: RunMeta):
     store_api = api.get_store_client(task)
 
     # log will contain conversation context for the agent within task
@@ -102,6 +105,19 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
     # Use consistent cache key for all requests within this task to enable prompt caching
     # The static prefix (system prompt + initial task text) will be cached
     prompt_cache_key = f"task_{task.spec_id}"
+    
+    tracing_metadata = {
+        "run_name": f"session-{meta.session_id}",
+        "project_name": "pr-artistic-sweatsuit-27",
+        "tags": [meta.benchmark, task.spec_id],
+        "metadata": {
+            "benchmark": meta.benchmark,
+            "spec_id": task.spec_id,
+            "task_id": task.task_id,
+            "session_id": meta.session_id,
+        }
+    }
+    print(f'Meta:\n{json.dumps(tracing_metadata, indent=2)}')
 
     # let's limit number of reasoning steps by 20, just to be safe
     for i in range(20):
@@ -140,6 +156,9 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
                 reasoning=Reasoning(effort=reasoning),
                 prompt_cache_key=prompt_cache_key,
                 max_output_tokens=1500,
+                extra_body={
+                    "metadata": { **tracing_metadata, "step": step },
+                },
             )
         except ValidationError:
             print("Failed to parse output 🤦")

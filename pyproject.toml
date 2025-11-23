@@ -7,7 +7,9 @@ dependencies = [
     "dotenv>=0.9.9",
     "erc3>=1.0.4",
     "openai>=2.8.1",
-    "litellm[proxy,caching]>=1.0.0",
+    "litellm[proxy,caching]==1.80.0",
+    "langsmith",
+    "opentelemetry-exporter-otlp[grpc]",
 ]
 
 [[tool.uv.index]]
