@@ -83,7 +83,6 @@ You are an autonomous agent executing tasks in online store.
 - Some coupons might activate the discount only when certain conditions are met. If coupon rules are not available, try playing around to guess how it works, it usually follows some logic. 
 - You will receive the basket state after each action automatically.
 
-Respond in a valid JSON.
 """
 
 CLI_RED = "\x1b[31m"
@@ -109,12 +108,34 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
         step = f"step_{i + 1}"
         print(f"Next {step}... ")
 
+        # Fetch current basket state and add to prompt (but don't persist in log)
+        try:
+            basket_result = store_api.dispatch(store.Req_ViewBasket())
+            basket_txt = basket_result.model_dump_json(
+                exclude_none=True, exclude_unset=True
+            )
+            print(f"{CLI_GREEN}BASKET{CLI_CLR}: {basket_txt}")
+            basket_message = {
+                "role": "user",
+                "content": f"Current basket state: {basket_txt}",
+            }
+        except ApiException as e:
+            basket_txt = e.detail
+            print(f"{CLI_RED}BASKET_ERR: {e.api_error.error}{CLI_CLR}")
+            basket_message = {
+                "role": "user",
+                "content": f"Basket check error: {basket_txt}",
+            }
+
+        # Create temporary log with basket state for this LLM call only
+        temp_log = log + [basket_message]
+
         started = time.time()
 
         try:
             response = client.responses.parse(
                 model=model,
-                input=log,
+                input=temp_log,
                 text_format=NextStep,
                 reasoning=Reasoning(effort=reasoning),
                 prompt_cache_key=prompt_cache_key,
@@ -149,7 +170,7 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
                 break
             if isinstance(job.action.action, ReportTaskImpossible):
                 print("Task failed! Reason:")
-                print(job.action.actiona.reason)
+                print(job.action.action.reason)
                 break
 
         # print next sep for debugging
@@ -180,34 +201,4 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort)
         # we'll be able to act on the results in the next reasoning step.
         log.append(
             {"type": "function_call_output", "output": txt, "call_id": f"call_{step}"}
-        )
-
-        # Automatically check basket after any action to keep agent informed
-        # TODO: do not save to log, add temporarily for each request
-        basket_step = f"auto_basket_check_{step}"
-        log.append(
-            {
-                "id": f"fc_{basket_step}",
-                "call_id": f"call_{basket_step}",
-                "type": "function_call",
-                "name": "Req_ViewBasket",
-                "arguments": store.Req_ViewBasket().model_dump_json(),
-            }
-        )
-        try:
-            basket_result = store_api.dispatch(store.Req_ViewBasket())
-            basket_txt = basket_result.model_dump_json(
-                exclude_none=True, exclude_unset=True
-            )
-            print(f"{CLI_GREEN}BASKET{CLI_CLR}: {basket_txt}")
-        except ApiException as e:
-            basket_txt = e.detail
-            print(f"{CLI_RED}BASKET_ERR: {e.api_error.error}{CLI_CLR}")
-
-        log.append(
-            {
-                "type": "function_call_output",
-                "output": basket_txt,
-                "call_id": f"call_{basket_step}",
-            }
         )
