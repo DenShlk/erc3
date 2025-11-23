@@ -76,6 +76,7 @@ You are an autonomous agent executing tasks in online store.
 - If ListProducts returns non-zero "NextOffset", it means there are more products available.
 - Product listing max limit is usually 5.
 - Basket is cleared after checkout, do not re-add items unless you need to do multiple purchases.
+- Checkout is not reversible, do not do it to 'test' something.
 
 ## Coupons
 - You can apply coupon codes to get discounts. Use ViewBasket to see current discount and total.
@@ -110,18 +111,17 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
         "run_name": f"session-{meta.session_id}",
         "project_name": "pr-artistic-sweatsuit-27",
         "tags": [meta.benchmark, task.spec_id],
-        "metadata": {
-            "benchmark": meta.benchmark,
-            "spec_id": task.spec_id,
-            "task_id": task.task_id,
-            "session_id": meta.session_id,
-        }
+        "benchmark": meta.benchmark,
+        "spec_id": task.spec_id,
+        "task_id": task.task_id,
+        "session_id": meta.session_id,
     }
     print(f'Meta:\n{json.dumps(tracing_metadata, indent=2)}')
 
     # let's limit number of reasoning steps by 20, just to be safe
     for i in range(20):
         step = f"step_{i + 1}"
+        tracing_metadata["step_idx"] = step
         print(f"Next {step}... ")
 
         # Fetch current basket state and add to prompt (but don't persist in log)
@@ -157,7 +157,7 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
                 prompt_cache_key=prompt_cache_key,
                 max_output_tokens=1500,
                 extra_body={
-                    "metadata": { **tracing_metadata, "step": step },
+                    "metadata": tracing_metadata,
                 },
             )
         except ValidationError:
