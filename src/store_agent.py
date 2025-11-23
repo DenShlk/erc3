@@ -87,12 +87,32 @@ You are an autonomous agent executing tasks in online store.
 
 CLI_RED = "\x1b[31m"
 CLI_GREEN = "\x1b[32m"
+CLI_YELLOW = "\x1b[33m"
 CLI_CLR = "\x1b[0m"
 
 
 class RunMeta(BaseModel):
     benchmark: str
     session_id: str
+
+def check_exploration_warning(job: NextStep, action_description: str) -> str | None:
+    """Check if trying to perform an action without exploring all options.
+    
+    Returns a warning message for the first flag that is False, None otherwise.
+    """
+    if not job.all_products_viewed:
+        flag_name = "all_products_viewed"
+    elif not job.all_coupons_tried:
+        flag_name = "all_coupons_tried"
+    else:
+        return None
+    
+    warning_msg = (
+        f"You set `{flag_name}` as False and already trying to {action_description}. "
+        f"Are you sure you don't want to explore more options? "
+        f"Set value to true to dismiss this warning."
+    )
+    return warning_msg
 
 def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort, meta: RunMeta):
     store_api = api.get_store_client(task)
@@ -183,6 +203,16 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
         print(job.model_dump_json(indent=2))
 
         if isinstance(job.action, ReportAction):
+            warning_msg = check_exploration_warning(job, "quit")
+            if warning_msg:
+                colored_warning = f"{CLI_YELLOW}WARNING: {warning_msg}{CLI_CLR}"
+                print(colored_warning)
+                log.append({
+                    "role": "user",
+                    "content": warning_msg,
+                })
+                continue
+            
             # if SGR wants to finish, then quit loop
             if isinstance(job.action.action, ReportTaskSuccess):
                 print("Task success! Summary:")
@@ -195,6 +225,18 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
 
         # print next sep for debugging
         print(job.plan_remaining_steps_brief[0], f"\n  {job.action.action}")
+
+        # Check if trying to checkout without viewing all products or trying all coupons
+        if isinstance(job.action, ApiAction) and isinstance(job.action.action, store.Req_CheckoutBasket):
+            warning_msg = check_exploration_warning(job, "checkout")
+            if warning_msg:
+                colored_warning = f"{CLI_YELLOW}WARNING: {warning_msg}{CLI_CLR}"
+                print(colored_warning)
+                log.append({
+                    "role": "user",
+                    "content": warning_msg,
+                })
+                continue
 
         # Let's add tool request to conversation history as if OpenAI asked for it.
         # a shorter way would be to just append `job.model_dump_json()` entirely

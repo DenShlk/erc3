@@ -14,7 +14,7 @@ from store_agent import run_agent, RunMeta
 
 client = OpenAI()
 core = ERC3()
-MODEL_ID = "gpt-5-nano"
+MODEL_ID = "gpt-5-mini"
 REASONING: ReasoningEffort = "low"
 
 # continue_session = 'ssn-42JoB2cetrcanxs5mbjBeH'
