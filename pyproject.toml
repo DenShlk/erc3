@@ -10,6 +10,7 @@ dependencies = [
     "litellm[proxy,caching]==1.80.0",
     "langsmith",
     "opentelemetry-exporter-otlp[grpc]",
+    "rich>=13.0.0",
 ]
 
 [[tool.uv.index]]

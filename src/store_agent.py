@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import time
 from typing import Annotated, List, Literal, Union
@@ -16,6 +17,8 @@ client = OpenAI(
     base_url=f"{LITELLM_PROXY_URL}/v1",
     api_key="my-litellm-master-key",
 )
+
+logger = logging.getLogger(__name__)
 
 
 class ReportTaskSuccess(BaseModel):
@@ -85,21 +88,11 @@ You are an autonomous agent executing tasks in online store.
 - You will receive the basket state after each action automatically.
 """
 
-CLI_RED = "\x1b[31m"
-CLI_GREEN = "\x1b[32m"
-CLI_YELLOW = "\x1b[33m"
-CLI_CLR = "\x1b[0m"
-
-
 class RunMeta(BaseModel):
     benchmark: str
     session_id: str
 
 def check_exploration_warning(job: NextStep, action_description: str) -> str | None:
-    """Check if trying to perform an action without exploring all options.
-    
-    Returns a warning message for the first flag that is False, None otherwise.
-    """
     if not job.all_products_viewed:
         flag_name = "all_products_viewed"
     elif not job.all_coupons_tried:
@@ -140,13 +133,13 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
             f"session_id:{meta.session_id}",
         ],
     }
-    print(f'Meta:\n{json.dumps(tracing_metadata, indent=2)}')
+    logger.info(f'Meta:\n{json.dumps(tracing_metadata, indent=2)}')
 
     # let's limit number of reasoning steps by 20, just to be safe
     for i in range(20):
         step = f"step_{i + 1}"
         tracing_metadata["step_idx"] = step
-        print(f"Next {step}... ")
+        logger.info(f"Next {step}... ")
 
         temp_log = log
         # Fetch current basket state and add to prompt (but don't persist in log)
@@ -155,14 +148,14 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
             basket_txt = basket_result.model_dump_json(
                 exclude_none=True, exclude_unset=True
             )
-            print(f"{CLI_GREEN}BASKET{CLI_CLR}: {basket_txt}")
+            logger.info(f"BASKET: {basket_txt}")
             temp_log.append({
                 "role": "user",
                 "content": f"Current basket state: {basket_txt}",
             })
         except ApiException as e:
             basket_txt = e.detail
-            print(f"{CLI_RED}BASKET_ERR: {e.api_error.error}{CLI_CLR}")
+            logger.error(f"BASKET_ERR: {e.api_error.error}")
             temp_log.append({
                 "role": "user",
                 "content": f"Basket check error: {basket_txt}",
@@ -172,7 +165,7 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
         if completed_checkouts:
             checkouts_list = [checkout.model_dump(exclude_none=True, exclude_unset=True) for checkout in completed_checkouts]
             checkouts_txt = json.dumps(checkouts_list, indent=2)
-            print(f"{CLI_GREEN}COMPLETED_CHECKOUTS{CLI_CLR}: {checkouts_txt}")
+            logger.info(f"COMPLETED_CHECKOUTS: {checkouts_txt}")
             temp_log.append({
                 "role": "user",
                 "content": f"Completed checkouts: {checkouts_txt}",
@@ -193,7 +186,7 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
                 },
             )
         except ValidationError:
-            print("Failed to parse output 🤦")
+            logger.error("Failed to parse output 🤦")
             log.append({
                 "role": "assistant",
                 "type": "message",
@@ -211,13 +204,12 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
         if not job:
             raise ValueError("No job found")
 
-        print(job.model_dump_json(indent=2))
+        logger.debug(job.model_dump_json(indent=2))
 
         if isinstance(job.action, ReportAction):
             warning_msg = check_exploration_warning(job, "quit")
             if warning_msg:
-                colored_warning = f"{CLI_YELLOW}WARNING: {warning_msg}{CLI_CLR}"
-                print(colored_warning)
+                logger.warning(f"WARNING: {warning_msg}")
                 log.append({
                     "role": "user",
                     "content": warning_msg,
@@ -226,23 +218,22 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
             
             # if SGR wants to finish, then quit loop
             if isinstance(job.action.action, ReportTaskSuccess):
-                print("Task success! Summary:")
-                print(job.action.action.short_summary)
+                logger.info("Task success! Summary:")
+                logger.info(job.action.action.short_summary)
                 break
             if isinstance(job.action.action, ReportTaskImpossible):
-                print("Task failed! Reason:")
-                print(job.action.action.reason)
+                logger.warning("Task failed! Reason:")
+                logger.warning(job.action.action.reason)
                 break
 
         # print next sep for debugging
-        print(job.plan_remaining_steps_brief[0], f"\n  {job.action.action}")
+        logger.debug(f"{job.plan_remaining_steps_brief[0]}\n  {job.action.action}")
 
         # Check if trying to checkout without viewing all products or trying all coupons
         if isinstance(job.action, ApiAction) and isinstance(job.action.action, store.Req_CheckoutBasket):
             warning_msg = check_exploration_warning(job, "checkout")
             if warning_msg:
-                colored_warning = f"{CLI_YELLOW}WARNING: {warning_msg}{CLI_CLR}"
-                print(colored_warning)
+                logger.warning(f"WARNING: {warning_msg}")
                 log.append({
                     "role": "user",
                     "content": warning_msg,
@@ -264,15 +255,14 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
         try:
             result = store_api.dispatch(job.action.action)
             txt = result.model_dump_json(exclude_none=False, exclude_unset=True)
-            print(f"{CLI_GREEN}OUT{CLI_CLR}: {txt}")
+            logger.info(f"OUT: {txt}")
             
             # Store successful checkout results
             if isinstance(job.action, ApiAction) and isinstance(job.action.action, store.Req_CheckoutBasket):
                 completed_checkouts.append(result)
         except ApiException as e:
             txt = e.detail
-            # print to console as ascii red
-            print(f"{CLI_RED}ERR: {e.api_error.error}{CLI_CLR}")
+            logger.error(f"ERR: {e.api_error.error}")
 
         # and now we add results back to the convesation history, so that agent
         # we'll be able to act on the results in the next reasoning step.

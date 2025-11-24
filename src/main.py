@@ -1,3 +1,4 @@
+import logging
 import textwrap
 import threading
 import traceback
@@ -5,12 +6,22 @@ import traceback
 from dotenv import load_dotenv
 from erc3 import ERC3
 from openai.types import ReasoningEffort
+from rich.logging import RichHandler
 
 load_dotenv()
 
 from openai import OpenAI
 
 from store_agent import run_agent, RunMeta
+
+# Set up logging with rich
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(message)s",
+    datefmt="[%X]",
+    handlers=[RichHandler(rich_tracebacks=True, show_path=False)],
+)
+logger = logging.getLogger(__name__)
 
 client = OpenAI()
 core = ERC3()
@@ -32,7 +43,7 @@ if not continue_session:
     session = res.session_id
 
 status = core.session_status(session)
-print(f"Session has {len(status.tasks)} tasks")
+logger.info(f"Session has {len(status.tasks)} tasks")
 
 interseting_tasks = [
     # "soda_pack_optimizer",
@@ -43,19 +54,19 @@ interseting_tasks = [
 
 def execute_task(task, core, model_id, reasoning, meta):
     """Execute a single task - designed to run in a thread."""
-    print("=" * 40)
-    print(f"Starting Task: {task.task_id} ({task.spec_id}): {task.task_text}")
+    logger.info("=" * 40)
+    logger.info(f"Starting Task: {task.task_id} ({task.spec_id}): {task.task_text}")
 
     # start the task
     core.start_task(task)
     try:
         run_agent(model_id, core, task, reasoning=reasoning, meta=meta)
     except Exception as e:
-        traceback.print_exc()
+        logger.exception("Exception in task execution")
     result = core.complete_task(task)
     if result.eval:
         explain = textwrap.indent(result.eval.logs, "  ")
-        print(f"\nSCORE: {result.eval.score}\n{explain}\n")
+        logger.info(f"\nSCORE: {result.eval.score}\n{explain}\n")
 
 
 # Filter tasks
