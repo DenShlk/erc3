@@ -16,7 +16,7 @@ from store_agent import run_agent, RunMeta
 
 # Set up logging with rich
 logging.basicConfig(
-    level=logging.INFO,
+    level=logging.DEBUG,
     format="%(message)s",
     datefmt="[%X]",
     handlers=[RichHandler(rich_tracebacks=True, show_path=False)],
