@@ -37,7 +37,7 @@ print(f"Session has {len(status.tasks)} tasks")
 interseting_tasks = [
     # "soda_pack_optimizer",
     # "product_doesnt_exist",
-    "hidden_cheap_gpu",
+    # "hidden_cheap_gpu",
 ]
 
 

@@ -123,6 +123,9 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
         {"role": "user", "content": task.task_text},
     ]
 
+    # Track completed checkouts since they can't be fetched
+    completed_checkouts = []
+
     # Use consistent cache key for all requests within this task to enable prompt caching
     # The static prefix (system prompt + initial task text) will be cached
     prompt_cache_key = f"task_{task.spec_id}"
@@ -145,6 +148,7 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
         tracing_metadata["step_idx"] = step
         print(f"Next {step}... ")
 
+        temp_log = log
         # Fetch current basket state and add to prompt (but don't persist in log)
         try:
             basket_result = store_api.dispatch(store.Req_ViewBasket())
@@ -152,20 +156,27 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
                 exclude_none=True, exclude_unset=True
             )
             print(f"{CLI_GREEN}BASKET{CLI_CLR}: {basket_txt}")
-            basket_message = {
+            temp_log.append({
                 "role": "user",
                 "content": f"Current basket state: {basket_txt}",
-            }
+            })
         except ApiException as e:
             basket_txt = e.detail
             print(f"{CLI_RED}BASKET_ERR: {e.api_error.error}{CLI_CLR}")
-            basket_message = {
+            temp_log.append({
                 "role": "user",
                 "content": f"Basket check error: {basket_txt}",
-            }
+            })
 
-        # Create temporary log with basket state for this LLM call only
-        temp_log = log + [basket_message]
+        # Add completed checkouts to prompt (but don't persist in log)
+        if completed_checkouts:
+            checkouts_list = [checkout.model_dump(exclude_none=True, exclude_unset=True) for checkout in completed_checkouts]
+            checkouts_txt = json.dumps(checkouts_list, indent=2)
+            print(f"{CLI_GREEN}COMPLETED_CHECKOUTS{CLI_CLR}: {checkouts_txt}")
+            temp_log.append({
+                "role": "user",
+                "content": f"Completed checkouts: {checkouts_txt}",
+            })
 
         started = time.time()
 
@@ -254,6 +265,10 @@ def run_agent(model: str, api: ERC3, task: TaskInfo, reasoning: ReasoningEffort,
             result = store_api.dispatch(job.action.action)
             txt = result.model_dump_json(exclude_none=False, exclude_unset=True)
             print(f"{CLI_GREEN}OUT{CLI_CLR}: {txt}")
+            
+            # Store successful checkout results
+            if isinstance(job.action, ApiAction) and isinstance(job.action.action, store.Req_CheckoutBasket):
+                completed_checkouts.append(result)
         except ApiException as e:
             txt = e.detail
             # print to console as ascii red
