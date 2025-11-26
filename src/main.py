@@ -16,7 +16,7 @@ from store_agent import run_agent, RunMeta
 
 # Set up logging with rich
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=logging.INFO,
     format="%(message)s",
     datefmt="[%X]",
     handlers=[RichHandler(rich_tracebacks=True, show_path=False)],
@@ -28,16 +28,17 @@ core = ERC3()
 MODEL_ID = "gpt-5-mini"
 REASONING: ReasoningEffort = "low"
 
-# continue_session = 'ssn-42JoB2cetrcanxs5mbjBeH'
 continue_session = ""
+# continue_session = 'ssn-42Lkid1o48CAVbbxEdzELo'
 session = continue_session
 if not continue_session:
     # Start session with metadata
+    arch = f"SGR Planner -> Executor -> Cashier with OpenAI {MODEL_ID} ({REASONING})"
     res = core.start_session(
         benchmark="store",
         workspace="my",
-        name="Simple SGR Agent",
-        architecture=f"NextStep SGR Agent with OpenAI {MODEL_ID} ({REASONING})",
+        name=arch,
+        architecture=arch,
         flags=["sgr"],
     )
     session = res.session_id
@@ -49,6 +50,8 @@ interseting_tasks = [
     # "soda_pack_optimizer",
     # "product_doesnt_exist",
     # "hidden_cheap_gpu",
+    # "printer_bundle_add_paper_for_coupon",
+    # "gpu_race",
 ]
 
 
