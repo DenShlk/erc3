@@ -11,8 +11,14 @@ dependencies = [
     "langsmith",
     "opentelemetry-exporter-otlp[grpc]",
     "rich>=13.0.0",
+    "llm-sandbox[docker]>=0.3.25",
 ]
 
 [[tool.uv.index]]
 name = "erc"
 url = "https://erc.timetoact-group.at/"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.1",
+]

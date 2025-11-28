@@ -226,8 +226,8 @@ class StoreApiAction(BaseModel):
 
 class CallSubAgent(BaseModel):
     action_type: Literal["call_subagent"]
-    task_description: Annotated[str, MinLen(5), MaxLen(600)] = Field(..., description="describe what to do")
-    what_to_return: Annotated[str, MaxLen(400)] = Field(..., description="describe what data subagent needs to return")
+    task_description: Annotated[str, MinLen(5), MaxLen(1200)] = Field(..., description="describe what to do")
+    what_to_return: Annotated[str, MaxLen(600)] = Field(..., description="describe what data subagent needs to return")
 
 
 class SupervisorStep(BaseModel):
@@ -385,8 +385,7 @@ SUBAGENT_PROMPT = """
 You receive a focused task from the supervisor.
 
 - Work only toward that task, making any store API calls needed.
-- Iterate through all product pages when browsing.
-- You cannot checkout or create further agents.
+- If supervisor gives you skus for all items you need to work with, do not list inventory again, go straight to the task.
 - When you have completed or can no longer progress on the subtask, return report_back with a concise, action-oriented summary.
 """
 

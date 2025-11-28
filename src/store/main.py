@@ -12,7 +12,7 @@ load_dotenv()
 
 from openai import OpenAI
 
-from store_agent_supervised import run_agent, RunMeta
+from coding_agent import run_agent, RunMeta
 
 # Set up logging with rich
 logging.basicConfig(
@@ -33,7 +33,7 @@ continue_session = ""
 session = continue_session
 if not continue_session:
     # Start session with metadata
-    arch = f"SGR Supervisor + Subagents with OpenAI {MODEL_ID} ({REASONING})"
+    arch = f"Coding Agent with OpenAI {MODEL_ID} ({REASONING})"
     res = core.start_session(
         benchmark="store",
         workspace="my",
@@ -47,11 +47,12 @@ status = core.session_status(session)
 logger.info(f"Session has {len(status.tasks)} tasks")
 
 interseting_tasks = [
-    "soda_pack_optimizer",
+    # "soda_pack_optimizer",
     # "product_doesnt_exist",
     # "hidden_cheap_gpu",
     # "printer_bundle_add_paper_for_coupon",
     # "gpu_race",
+    # "impossible_bundle_coupon",
 ]
 
 
