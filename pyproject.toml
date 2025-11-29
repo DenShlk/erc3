@@ -5,13 +5,13 @@ description = "Add your description here"
 requires-python = ">=3.13"
 dependencies = [
     "dotenv>=0.9.9",
-    "erc3>=1.0.4",
-    "openai>=2.8.1",
+    "erc3>=1.0.8",
     "litellm[proxy,caching]==1.80.0",
     "langsmith",
     "opentelemetry-exporter-otlp[grpc]",
     "rich>=13.0.0",
     "llm-sandbox[docker]>=0.3.25",
+    "openai>=2.8.1",
 ]
 
 [[tool.uv.index]]
