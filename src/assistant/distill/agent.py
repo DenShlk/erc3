@@ -69,6 +69,7 @@ Use available tools to execute task from the current user.
     - Task can't be completed (e.g. internal error, user is not allowed or clarification is needed)
 - Make sure to always include ids of referenced entities in response links.
 - if user might have access to a resource - double-check that BEFORE denying
+- If user asks for an action that is not explicitly supported by our API (see response format fields), decline it with none_unsupported. Do not confuse it with none_clarification_needed - it is for supported and allowed actions that just need more input data from user.
 
 Response format:
 - for denied response, provide only a short reason for denial. Do not suggest next steps/alternative actions - users will decide what to do themselves.

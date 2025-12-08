@@ -1,6 +1,7 @@
 import logging
 import textwrap
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
 from openai import OpenAI
 from erc3 import ERC3
 
@@ -11,6 +12,7 @@ from rich.logging import RichHandler
 from src.llm import LLMClient
 from src.openai_fix.fix import fix_openai
 from src.assistant.distill.agent import DistillAgent
+from src.logs import task_log_file
 
 # Set up logging with rich
 logging.basicConfig(
@@ -44,32 +46,37 @@ res = core.start_session(
 status = core.session_status(res.session_id)
 print(f"Session has {len(status.tasks)} tasks")
 
+log_group_name = datetime.now().strftime("%Y%m%d_%H%M%S")
+
 interesting_tasks = [
     # 'project_status_change_by_lead',
+    # 'not_available_feature',
+    'add_time_entry_me',
 ]
 
 
 def execute_task(task):
     """Execute a single task - designed to run in a thread pool."""
-    logger.info("="*40)
-    logger.info(f"Starting Task: {task.task_id} ({task.spec_id}): {task.task_text}")
-    
-    result = None
-    try:
-        core.start_task(task)
-        try:
-            agent.run(core.get_erc_client(task), task)
-        except Exception as e:
-            logger.exception(f'failed on task {task.spec_id}')
+    with task_log_file(log_group_name, task.spec_id):
+        logger.info("="*40)
+        logger.info(f"Starting Task: {task.task_id} ({task.spec_id}): {task.task_text}")
         
-        result = core.complete_task(task)
-        if result and result.eval:
-            explain = textwrap.indent(result.eval.logs, "  ")
-            logger.info(f"\nSCORE: {result.eval.score}\n{explain}\n")
-    except Exception as e:
-        logger.exception(f'Unexpected error on task {task.spec_id}')
-    
-    return task.spec_id, result
+        result = None
+        try:
+            core.start_task(task)
+            try:
+                agent.run(core.get_erc_client(task), task)
+            except Exception as e:
+                logger.exception(f'failed on task {task.spec_id}')
+            
+            result = core.complete_task(task)
+            if result and result.eval:
+                explain = textwrap.indent(result.eval.logs, "  ")
+                logger.info(f"\nSCORE: {result.eval.score}\n{explain}\n")
+        except Exception as e:
+            logger.exception(f'Unexpected error on task {task.spec_id}')
+        
+        return task.spec_id, result
 
 
 # Filter tasks
