@@ -1,4 +1,4 @@
-from typing import Literal, Union
+from typing import Literal, Union, Optional
 
 from erc3 import erc3 as erc3_lib, Erc3Client
 from pydantic import BaseModel
@@ -39,43 +39,54 @@ class Req_GetTimesheetReportByEmployee(erc3_lib.Req_TimeSummaryByEmployee):
     pass
 
 
-class Req_CreateTimesheetEntryForUser(erc3_lib.Req_LogTimeEntry):
-    pass
+# NOTE: nesting models appends fields from children to the end. It is CRITICAL here to have tool as the first field for all Req_ models
+class Req_CreateTimesheetEntryForUser(BaseModel):
+    tool: Literal["/time/create"] = "/time/create"
+    logged_by: erc3_lib.EmployeeID
+    employee: erc3_lib.EmployeeID
+    customer: Optional[erc3_lib.CompanyID] = None
+    project: Optional[erc3_lib.ProjectID] = None
+    date: str
+    hours: float
+    work_category: str
+    notes: str
+    billable: bool
+    status: erc3_lib.TimeEntryStatus
 
 
 ApiRequest = Union[
     # as is
-    erc3_lib.Req_WhoAmI,
-    erc3_lib.Req_ListEmployees,
-    erc3_lib.Req_SearchEmployees,
+    # erc3_lib.Req_WhoAmI, - in prompt anyway
+    # erc3_lib.Req_ListEmployees, - disabled, use search
     erc3_lib.Req_GetEmployee,
     erc3_lib.Req_LoadWiki,
     erc3_lib.Req_ListWiki,
     erc3_lib.Req_SearchWiki,
     erc3_lib.Req_GetCustomer,
-    erc3_lib.Req_SearchCustomers,
     erc3_lib.Req_ListCustomers,
         # erc3_lib.Req_UpdateWiki, do we have tasks to rewrite (not delete) wiki pages?
     erc3_lib.Req_GetProject,
-    erc3_lib.Req_SearchProjects,
-    erc3_lib.Req_ListProjects,
     erc3_lib.Req_UpdateProjectTeam,
     erc3_lib.Req_UpdateProjectStatus,
     erc3_lib.Req_UpdateTimeEntry,
     erc3_lib.Req_GetTimeEntry,
-    erc3_lib.Req_SearchTimeEntries,
 
-        # custom processing
+    # fixed paging
+    # erc3_lib.Req_ListProjects, # disabled, why do we need to list all projects?
+    erc3_lib.Req_SearchProjects, # update status
     erc3_lib.Req_ProvideAgentResponse,
     erc3_lib.Req_UpdateEmployeeInfo,
+    erc3_lib.Req_SearchTimeEntries,
+    erc3_lib.Req_SearchEmployees,
+    erc3_lib.Req_SearchCustomers,
 
         # renamed
     Req_GetTimesheetReportByProject,
     Req_GetTimesheetReportByEmployee,
-    Req_CreateTimesheetEntryForUser,
 
         # custom
     Req_DeleteWikiPage,
     Req_ListAllCustomersForUser,
     Req_ListAllProjectsForUser,
+    Req_CreateTimesheetEntryForUser,
 ]

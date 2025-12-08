@@ -24,7 +24,6 @@ def _get_cache_path(llm_config: str, spec_id: str) -> tuple[Path, Path]:
 def _hash_messages(messages: list[dict]) -> str:
     """Compute a stable hash of messages."""
     messages_str = json.dumps(messages, sort_keys=True)
-    Path('tmp1.txt').write_text(messages[0]['content'], encoding='utf-8')
     return hashlib.sha256(messages_str.encode()).hexdigest()
 
 
@@ -40,7 +39,7 @@ def load_cached_response[T: BaseModel](
     if not json_path.exists() or not hash_path.exists():
         return None
     
-    current_hash = _hash_messages(messages)
+    current_hash = _hash_messages(messages + [response_type.model_json_schema()])
     
     stored_hash = hash_path.read_text(encoding='utf-8').strip()
     if stored_hash != current_hash:
@@ -60,7 +59,7 @@ def save_cached_response(
 ) -> None:
     json_path, hash_path = _get_cache_path(llm_config, spec_id)
     
-    current_hash = _hash_messages(messages)
+    current_hash = _hash_messages(messages + [response.model_json_schema()])
     hash_path.write_text(current_hash, encoding='utf-8')
     json_path.write_text(response.model_dump_json(indent=2), encoding='utf-8')
     logger.info(f"Cached response for {spec_id}")

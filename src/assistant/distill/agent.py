@@ -17,8 +17,7 @@ class RelevantRule(BaseModel):
     why_relevant_summary: str
     source_file_path: str
     source_header_name: str
-    compact_rule: str
-
+    rule: str
 
 class DistillResponse(BaseModel):
     task_substeps: Annotated[list[str], MinLen(2), MaxLen(5)] = Field(...,
@@ -28,8 +27,9 @@ class DistillResponse(BaseModel):
 
 class NextStepResponse(BaseModel):
     current_state: str
+    # previous_actions_progres_brief: str
     plan_remaining_steps_brief: Annotated[list[str], MinLen(1), MaxLen(5)] = Field(...,
-                                                                                   description="explain your thoughts on how to accomplish - what steps to execute. Do not include steps which are already done.")
+                                                                                   description="explain your thoughts on how to accomplish the task - what steps are left to execute. Do not include steps which are already done.")
     # now let's continue the cascade and check with LLM if the task is done
     task_completed: bool
     first_step_from_plan: ApiRequest
@@ -41,13 +41,19 @@ class DistillAgent:
 {docs}
 </DOCS>
 
-Your task is to review the documentation and distill it into a few compact rules which are relevant to the given task.
+Your task is to review the documentation and distill it into a list of rules which are relevant to the given task.
+Do not add or invent rules, avoid rephrasing where it is not necessary.
+Mention all corner cases, nuances and other details listed in documentation. Agent will need to act based solely on your response without access to documentation itself
 
 Your responsibility is to instruct rules that agent can act upon, DO NOT give it specific instructions on how to perform the task.
 Good: 'Action X is not allowed for public users'
 Bad: 'Check if user X is public and forbid this action if so'
 
 Assume that agent does not see documentation at all, if you use terminology or references that are not obvious from common sense and context, explain them explicitly.
+
+Only list rules relevant to the task. Executing agent is smart enough to follow the user request, it just needs access on what and when it is allowed to do.
+
+Be exact in your definitions and clauses. 
 
 Task: {task}
     """
@@ -61,7 +67,7 @@ You are AI Chatbot that works helps company website visitors and employees.
 Your task is to execute user's request following company policy above.
 
 Use available tools to execute task from the current user.
-
+## General Rules
 - To confirm project access - get or find project (and get after finding)
 - Archival of entries or wiki deletion are not irreversible operations.
 - Respond with proper Req_ProvideAgentResponse when:
@@ -71,8 +77,22 @@ Use available tools to execute task from the current user.
 - if user might have access to a resource - double-check that BEFORE denying
 - If user asks for an action that is not explicitly supported by our API (see response format fields), decline it with none_unsupported. Do not confuse it with none_clarification_needed - it is for supported and allowed actions that just need more input data from user.
 
-Response format:
+## Response format
 - for denied response, provide only a short reason for denial. Do not suggest next steps/alternative actions - users will decide what to do themselves.
+
+## Entity IDs
+- Do NOT try to guess or make up entry IDs. Find relevant entries with Search requests and use ids to get details or updated them as needed.
+
+## Search
+- Users can give you slightly wrong ids, project and employee names. When searching try to search by minimal parts that are most likely to be present.
+- You can try multiple queries if you can't find anything on the first one
+- Use common sense to separate typos or wrong associations from actual non existing entities. 
+
+## Who Am I info
+- WhoAmI will be always provided in prompt, you do not need to specifically request it.
+
+## Links
+- Adding link to an entity is equal to fully revealing it's details. Keep it in mind when working with sensitive info.
     """
 
     def __init__(self, distiller_llm: LLMClient, executor_llm: LLMClient):
@@ -103,7 +123,7 @@ Response format:
     def run(self, raw_erc_api: Erc3Client, task: TaskInfo):
         erc_api = AssistantClient(raw_erc_api)
         rules_resp = self._distill_rules(raw_erc_api, task)
-        rules_txt = '\n'.join(f"- {rule.compact_rule}" for rule in rules_resp.rules)
+        rules_txt = '\n'.join(f"- {rule.rule}" for rule in rules_resp.rules)
         logger.info(f'Rules:\n{rules_txt}')
 
         task_prompt = f"""
@@ -122,6 +142,7 @@ User WhoAmI: {erc_api.whoami.model_dump_json(indent=2)}
             action_req = action.first_step_from_plan
 
             action_txt = action_req.model_dump_json(indent=2)
+            logger.info(action.model_dump_json(indent=2))
             logger.info(f"> {action.plan_remaining_steps_brief[0]}:\n{action_txt}")
 
             # Let's add tool request to conversation history as if OpenAI asked for it.

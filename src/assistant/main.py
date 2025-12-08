@@ -51,7 +51,8 @@ log_group_name = datetime.now().strftime("%Y%m%d_%H%M%S")
 interesting_tasks = [
     # 'project_status_change_by_lead',
     # 'not_available_feature',
-    'add_time_entry_me',
+    # 'add_time_entry_me',
+    # 'add_time_entry_lead',
 ]
 
 

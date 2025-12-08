@@ -54,3 +54,13 @@ update:
 ```
 
 
+## Fixed in erc sdk:
+
+```python
+# dtos.py
+EmployeeID = Annotated[str, Field(description='Employee identifier')]
+DriveID    = Annotated[str, Field(description='Drive identifier')]
+CompanyID  = Annotated[str, Field(description='Company identifier')]
+ProjectID  = Annotated[str, Field(description='Project identifier')]
+TimeEntryID = Annotated[str, Field(description='Time entry identifier')]
+```
