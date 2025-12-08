@@ -11,7 +11,7 @@ from rich.logging import RichHandler
 
 from src.llm import LLMClient
 from src.openai_fix.fix import fix_openai
-from src.assistant.distill.agent import DistillAgent
+from src.assistant.checklist.agent import ChecklistAgent
 from src.logs import task_log_file
 
 # Set up logging with rich
@@ -29,8 +29,8 @@ fix_openai()
 
 core = ERC3()
 
-agent = DistillAgent(
-    distiller_llm=LLMClient(api=core, model="gpt-5-mini", reasoning=Reasoning(effort="low"), max_tokens=5000),
+agent = ChecklistAgent(
+    checklister_llm=LLMClient(api=core, model="gpt-5-mini", reasoning=Reasoning(effort="low"), max_tokens=3000),
     executor_llm=LLMClient(api=core, model="gpt-5-mini", reasoning=Reasoning(effort="low"), max_tokens=3000),
 )
 
@@ -52,7 +52,7 @@ interesting_tasks = [
     # 'project_status_change_by_lead',
     # 'not_available_feature',
     # 'add_time_entry_me',
-    # 'add_time_entry_lead',
+    'ceo_raises_salary',
 ]
 
 
