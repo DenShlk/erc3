@@ -449,15 +449,15 @@ wheels = [
 
 [[package]]
 name = "erc3"
-version = "1.0.8"
+version = "1.2.0"
 source = { registry = "https://erc.timetoact-group.at/" }
 dependencies = [
     { name = "pydantic" },
     { name = "requests" },
 ]
-sdist = { url = "https://erc.timetoact-group.at/erc3/erc3-1.0.8.tar.gz" }
+sdist = { url = "https://erc.timetoact-group.at/erc3/erc3-1.2.0.tar.gz" }
 wheels = [
-    { url = "https://erc.timetoact-group.at/erc3/erc3-1.0.8-py3-none-any.whl" },
+    { url = "https://erc.timetoact-group.at/erc3/erc3-1.2.0-py3-none-any.whl" },
 ]
 
 [[package]]
@@ -483,7 +483,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "dotenv", specifier = ">=0.9.9" },
-    { name = "erc3", specifier = ">=1.0.8" },
+    { name = "erc3", specifier = ">=1.2.0" },
     { name = "langsmith" },
     { name = "litellm", extras = ["proxy", "caching"], specifier = "==1.80.0" },
     { name = "llm-sandbox", extras = ["docker"], specifier = ">=0.3.25" },

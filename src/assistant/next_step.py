@@ -81,6 +81,7 @@ When task is done or can't be done - Req_ProvideAgentResponse.
     ]
 
     doc_hash = current_docs_hash(store_api)
+    dump_docs(store_api)
 
     # let's limit number of reasoning steps by 20, just to be safe
     for i in range(20):
