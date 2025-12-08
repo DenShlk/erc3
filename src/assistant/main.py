@@ -1,44 +1,93 @@
+import logging
 import textwrap
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from openai import OpenAI
 from erc3 import ERC3
 
 from dotenv import load_dotenv
+from openai.types.shared_params import Reasoning
+from rich.logging import RichHandler
 
+from src.llm import LLMClient
 from src.openai_fix.fix import fix_openai
+from src.assistant.distill.agent import DistillAgent
+
+# Set up logging with rich
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(message)s",
+    datefmt="[%X]",
+    handlers=[RichHandler(rich_tracebacks=True, show_path=False)],
+)
+logger = logging.getLogger(__name__)
 
 load_dotenv()
 
-from src.assistant.next_step import run_agent
-
 fix_openai()
 
-client = OpenAI()
 core = ERC3()
-MODEL_ID = "gpt-4o-mini"
+
+agent = DistillAgent(
+    distiller_llm=LLMClient(api=core, model="gpt-5-mini", reasoning=Reasoning(effort="low"), max_tokens=5000),
+    executor_llm=LLMClient(api=core, model="gpt-5-mini", reasoning=Reasoning(effort="low"), max_tokens=3000),
+)
 
 # Start session with metadata
 res = core.start_session(
     benchmark="erc3-dev",
     workspace="den",
-    name=f"NextStep SGR Agent ({MODEL_ID}) from ERC3 Samples",
-    architecture="NextStep SGR Agent with OpenAI")
+    name=agent.config(),
+    architecture=agent.config(),
+    flags=['sgr'],
+)
 
 status = core.session_status(res.session_id)
 print(f"Session has {len(status.tasks)} tasks")
 
-for task in status.tasks:
-    print("="*40)
-    print(f"Starting Task: {task.task_id} ({task.spec_id}): {task.task_text}")
-    # start the task
-    core.start_task(task)
+interesting_tasks = [
+    # 'project_status_change_by_lead',
+]
+
+
+def execute_task(task):
+    """Execute a single task - designed to run in a thread pool."""
+    logger.info("="*40)
+    logger.info(f"Starting Task: {task.task_id} ({task.spec_id}): {task.task_text}")
+    
+    result = None
     try:
-        run_agent(MODEL_ID, core, task)
+        core.start_task(task)
+        try:
+            agent.run(core.get_erc_client(task), task)
+        except Exception as e:
+            logger.exception(f'failed on task {task.spec_id}')
+        
+        result = core.complete_task(task)
+        if result and result.eval:
+            explain = textwrap.indent(result.eval.logs, "  ")
+            logger.info(f"\nSCORE: {result.eval.score}\n{explain}\n")
     except Exception as e:
-        print(e)
-    result = core.complete_task(task)
-    if result.eval:
-        explain = textwrap.indent(result.eval.logs, "  ")
-        print(f"\nSCORE: {result.eval.score}\n{explain}\n")
+        logger.exception(f'Unexpected error on task {task.spec_id}')
+    
+    return task.spec_id, result
+
+
+# Filter tasks
+tasks_to_run = [
+    task for task in status.tasks
+    if not interesting_tasks or task.spec_id in interesting_tasks
+]
+
+# Execute tasks in parallel with 10 workers
+with ThreadPoolExecutor(max_workers=10) as executor:
+    future_to_task = {executor.submit(execute_task, task): task for task in tasks_to_run}
+    
+    for future in as_completed(future_to_task):
+        task = future_to_task[future]
+        try:
+            future.result()
+        except Exception as e:
+            logger.exception(f'Task {task.spec_id} generated an exception: {e}')
 
 core.submit_session(res.session_id)
 

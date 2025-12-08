@@ -3,7 +3,7 @@
 
 import re
 from pydantic import ValidationError
-from openai.lib._parsing import _completions as _parsing_completions
+from openai.lib._parsing import _responses as _parsing_completions
 
 _original_model_parse_json = _parsing_completions.model_parse_json
 

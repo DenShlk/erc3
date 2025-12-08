@@ -222,3 +222,4 @@ __marimo__/
 !/rulesets/template/
 !/rulesets/template/**
 /.ubuntu.venv/
+/rule_cache/
