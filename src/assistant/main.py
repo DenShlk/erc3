@@ -9,9 +9,9 @@ from dotenv import load_dotenv
 from openai.types.shared_params import Reasoning
 from rich.logging import RichHandler
 
+from src.assistant.doc_mapper.agent import MappedDocAgent
 from src.llm import LLMClient
 from src.openai_fix.fix import fix_openai
-from src.assistant.checklist.agent import ChecklistAgent
 from src.logs import task_log_file
 
 # Set up logging with rich
@@ -29,8 +29,8 @@ fix_openai()
 
 core = ERC3()
 
-agent = ChecklistAgent(
-    checklister_llm=LLMClient(api=core, model="gpt-5-mini", reasoning=Reasoning(effort="low"), max_tokens=3000),
+agent = MappedDocAgent(
+    mapper_llm=LLMClient(api=core, model="gpt-5-nano", reasoning=Reasoning(effort="low"), max_tokens=10000),
     executor_llm=LLMClient(api=core, model="gpt-5-mini", reasoning=Reasoning(effort="low"), max_tokens=3000),
 )
 
