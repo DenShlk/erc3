@@ -6,9 +6,7 @@ requires-python = ">=3.13"
 dependencies = [
     "dotenv>=0.9.9",
     "erc3>=1.2.0",
-    "litellm[proxy,caching]==1.80.0",
-    "langsmith",
-    "opentelemetry-exporter-otlp[grpc]",
+    "fastmcp>=2.0.0",
     "rich>=13.0.0",
     "llm-sandbox[docker]>=0.3.25",
     "openai>=2.8.1",

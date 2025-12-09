@@ -59,11 +59,11 @@ ApiRequest = Union[
     # erc3_lib.Req_WhoAmI, - in prompt anyway
     # erc3_lib.Req_ListEmployees, - disabled, use search
     erc3_lib.Req_GetEmployee,
-    erc3_lib.Req_LoadWiki,
-    erc3_lib.Req_ListWiki,
-    erc3_lib.Req_SearchWiki,
+    # erc3_lib.Req_LoadWiki,
+    # erc3_lib.Req_ListWiki,
+    # erc3_lib.Req_SearchWiki,
     erc3_lib.Req_GetCustomer,
-    erc3_lib.Req_ListCustomers,
+    # erc3_lib.Req_ListCustomers,
         # erc3_lib.Req_UpdateWiki, do we have tasks to rewrite (not delete) wiki pages?
     erc3_lib.Req_GetProject,
     erc3_lib.Req_UpdateProjectTeam,
