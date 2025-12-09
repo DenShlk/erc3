@@ -1,11 +1,11 @@
 """Main entry point for codex agent."""
 import logging
-import time
+import textwrap
 from erc3 import ERC3
 
 from dotenv import load_dotenv
 from rich.logging import RichHandler
-from src.assistant.mcp.context import mcp_server
+from src.assistant.codex.agent import CodexAgent
 
 # Set up logging with rich
 logging.basicConfig(
@@ -30,18 +30,26 @@ res = core.start_session(
 )
 
 status = core.session_status(res.session_id)
-print(f"Session has {len(status.tasks)} tasks")
+logger.info(f"Session has {len(status.tasks)} tasks")
 
-# Get the first task
-task = status.tasks[0]
-core.start_task(task)
-print(f"\nFirst task: {task.task_id} ({task.spec_id}): {task.task_text}")
+# Create agent
+agent = CodexAgent(core)
 
-# Start MCP server and wait for testing
-print(f"\nStarting MCP server...")
-with mcp_server(session_id=res.session_id, task_id=task.task_id) as server:
-    print(f"MCP server running at {server.url}")
-    print("Waiting 100 seconds for testing...")
-    time.sleep(100)
-    print("Shutting down MCP server...")
+# Process tasks
+for task in status.tasks:
+    logger.info("=" * 40)
+    logger.info(f"Processing task: {task.task_id} ({task.spec_id})")
+    
+    try:
+        core.start_task(task)
+        agent.run(task, session_id=res.session_id)
+        result = core.complete_task(task)
+        
+        if result and result.eval:
+            explain = textwrap.indent(result.eval.logs, "  ")
+            logger.info(f"\nSCORE: {result.eval.score}\n{explain}\n")
+    except Exception as e:
+        logger.exception(f"Failed to process task {task.spec_id}: {e}")
+
+core.submit_session(res.session_id)
 
