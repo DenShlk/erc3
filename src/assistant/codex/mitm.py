@@ -12,12 +12,7 @@ import requests
 from erc3 import ERC3, TaskInfo
 from rich.logging import RichHandler
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(message)s",
-    datefmt="[%X]",
-    handlers=[RichHandler(rich_tracebacks=True, show_path=False)],
-)
+
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +134,12 @@ class LLMMiddlewareHandler(BaseHTTPRequestHandler):
         
         # Parse SSE format to find response.completed event
         completed_data = self._parse_sse_response(response_str)
-        
+        if not completed_data or 'response' not in completed_data:
+            logger.warning(response_str)
+            logger.warning(completed_data)
+            time.sleep(20)
+            return
+
         # Extract response object from the completed event
         response_obj = completed_data['response']
         
@@ -313,6 +313,13 @@ def create_server(port: Optional[int] = None, core: Optional[ERC3] = None, task:
     return LLMMiddlewareServer(port, core, task)
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(message)s",
+        datefmt="[%X]",
+        handlers=[RichHandler(rich_tracebacks=True, show_path=False)],
+    )
+
     import time
     with LLMMiddlewareServer(port=8001) as server:
         url = server.start()  # This is redundant but harmless due to the check

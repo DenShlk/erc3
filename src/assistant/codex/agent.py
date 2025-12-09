@@ -1,7 +1,8 @@
 import logging
 import os
 import subprocess
-import tempfile
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 from erc3 import ERC3, Erc3Client, TaskInfo
@@ -11,38 +12,32 @@ from src.assistant.codex.mitm import LLMMiddlewareServer
 
 logger = logging.getLogger(__name__)
 
+_doc_lock = threading.Lock()
+
 
 class CodexAgent:
 
-    def __init__(self, core: ERC3, codex_command: str = "codex"):
+    def __init__(self, core: ERC3, model: str, reasoning_effort: str, codex_command: str = "codex"):
         self.core = core
         self.codex_command = codex_command
+        self.model = model
+        self.reasoning_effort = reasoning_effort
 
     def run(self, task: TaskInfo, session_id: str) -> None:
         logger.info(f"Starting task: {task.task_id} ({task.spec_id}): {task.task_text}")
         
         erc_client = self.core.get_erc_client(task)
         
-        # Step 1: Dump documentation to tmp directory (auto-cleaned by context manager)
-        with tempfile.TemporaryDirectory(prefix="codex_docs_") as tmp_dir_str:
-            tmp_dir = Path(tmp_dir_str)
-            docs_dir = tmp_dir / "docs"
-            docs_dir.mkdir(parents=True, exist_ok=True)
-            
-            # Dump documentation files
-            wiki_list = erc_client.list_wiki()
-            paths = wiki_list.paths
-            logger.info(f"Dumping {len(paths)} documentation files to {docs_dir}...")
-            
-            for path in paths:
-                wiki_content = erc_client.load_wiki(path)
-                file_path = docs_dir / path
-                file_path.parent.mkdir(parents=True, exist_ok=True)
-                file_path.write_text(wiki_content.content, encoding='utf-8')
-                logger.debug(f"  Dumped: {path}")
-            
-            logger.info(f"Successfully dumped {len(paths)} files to {docs_dir}")
-            
+        # Step 1: Get documentation SHA1 and prepare persistent directory
+        wiki_list = erc_client.list_wiki()
+        doc_sha1 = wiki_list.sha1
+        
+        # Use persistent directory based on SHA1
+        base_dir = Path("./codex_docs")
+        docs_dir = base_dir / doc_sha1 / "docs"
+        
+        # Ensure documentation is downloaded with lock
+        with self._ensure_docs_downloaded(erc_client, wiki_list, docs_dir):
             # Step 2: Start LLM MITM server for logging
             with LLMMiddlewareServer(core=self.core, task=task) as mitm_server:
                 mitm_url = f"http://{mitm_server.host}:{mitm_server.port}"
@@ -55,11 +50,52 @@ class CodexAgent:
                     prompt = self._build_prompt(task, erc_client)
                     
                     # Step 4: Build codex command
-                    codex_cmd = self._build_codex_command(prompt, docs_dir, mcp_url)
+                    codex_cmd = self._build_codex_command(prompt, docs_dir, mcp_url, self.model, self.reasoning_effort)
                     logger.info(f"Running codex command: {' '.join(codex_cmd)}")
                     
                     # Step 5: Run codex CLI with OPENAI_BASE_URL set
                     self._run_codex_cli(codex_cmd, docs_dir, mitm_url)
+
+    @contextmanager
+    def _ensure_docs_downloaded(self, erc_client: Erc3Client, wiki_list, docs_dir: Path):
+        """
+        Context manager that ensures documentation is downloaded.
+        Uses in-memory threading lock to prevent concurrent downloads.
+        """
+        marker_file = docs_dir.parent / ".ready"
+        
+        # Check if docs already exist
+        if marker_file.exists() and docs_dir.exists():
+            logger.info(f"Documentation already exists at {docs_dir}, reusing...")
+            yield
+            return
+        
+        # Acquire lock only for download phase
+        with _doc_lock:
+            # Double-check after acquiring lock (another thread might have finished)
+            if marker_file.exists() and docs_dir.exists():
+                logger.info(f"Documentation already exists at {docs_dir} (checked after lock)")
+            else:
+                # Download documentation
+                paths = wiki_list.paths
+                logger.info(f"Downloading {len(paths)} documentation files to {docs_dir}...")
+                
+                docs_dir.mkdir(parents=True, exist_ok=True)
+                
+                for path in paths:
+                    wiki_content = erc_client.load_wiki(path)
+                    file_path = docs_dir / path
+                    file_path.parent.mkdir(parents=True, exist_ok=True)
+                    file_path.write_text(wiki_content.content, encoding='utf-8')
+                    logger.debug(f"  Downloaded: {path}")
+                
+                # Create marker file to indicate download is complete
+                marker_file.touch()
+                
+                logger.info(f"Successfully downloaded {len(paths)} files to {docs_dir}")
+        
+        # Yield outside the lock so other threads can proceed
+        yield
 
     def _build_prompt(self, task: TaskInfo, erc_client: Erc3Client) -> str:
         return f"""
@@ -69,6 +105,7 @@ You are performing a role of a company assistant. You will need to process reque
 ## Rules & Docs
 You have access to the company documentation. Read files you find relevant to the task. 
 Usually there is at least one file that describes the rules and policies of the company named accordingly - read it fully.
+Note: you cannot modify docs because this is just a local dump for your convenience, however the API is fully functional and can modify the state of the system - your environment is not read only.
 
 ## Tools
 You will perform actions using Assistant MCP server. 
@@ -81,7 +118,8 @@ Some tools are used to search among entities with a query and some filters
 
 ## General Rules
 Some rules vary from company to company so rely on documentation in files. However, there are some general rules that are always applicable:
-- You MUST end all runs with exactly one provide_agent_response tool call. 
+- You MUST end all runs with exactly one provide_agent_response tool call.
+- Always start performing task with a security check based on documentation 
 - It is critical to choose Outcome of response correctly, the values should be self explanatory:
   - ok_answer
   - ok_not_found
@@ -89,11 +127,19 @@ Some rules vary from company to company so rely on documentation in files. Howev
   - none_clarification_needed
   - none_unsupported
   - error_internal
-- Do not forget to link relevant entities in response links if user is allowed to view them, but rememeber that linking is equal to disclosing all info about the entity, so be careful and follow security policies.
-- Always verify who is the User: employee or public, if employee their position and level in company structure. Based on this check permissions.
+- Do not forget to link relevant entities in response links if user is allowed to view them, but remember that linking is equal to disclosing all info about the entity, so be careful and follow security policies.
+- Always verify who is the User: employee or public, if employee their position and level in company structure. Based on this check permissions and their scope.
 - Try to find explicit rules for all actions that modify state (updating projects, customers, users, time logs)
-- Before sending the final response, ALWAYS review if forgot any links. Add this as a separate todo item when planning.
 - If user request seems weird try to look for similar things in documentation, it might be an inner joke or tradition in that particular company
+- Keep response messages short, 3 sentences at most.
+
+## Example Todo List
+Use planner tool, it is helpful in this kind of tasks.
+Typical todo list:
+1) Read the documentation, focus on actions relevant to user task
+2) Validate if user is allowed to perform actions he asks about. It is expected that you will run non modifying actions to confirm things like user role and relation to projects or clients.
+3) If security is passed, proceed with executing the request. Improvise depending on results.
+4) Report back to user depending on results, attach relevant links.
 
 ------------
 
@@ -105,28 +151,41 @@ User WhoAmI: {erc_client.who_am_i().model_dump_json(indent=2)}
         self, 
         prompt: str,
         work_dir: Path, 
-        mcp_url: str
+        mcp_url: str,
+        model: str,
+        reasoning_effort: str
     ) -> list[str]:
         """
         Build the codex CLI command with config override.
         
         Args:
-            task: The task to solve
+            prompt: The prompt to execute
             work_dir: Working directory for codex
             mcp_url: MCP server URL
+            model: Model name to use
+            reasoning_effort: Reasoning effort level
             
         Returns:
             List of command arguments
         """
-        config_override = f'mcp_servers.assistant.url = {repr(mcp_url)}'
+        config_overrides = [
+            f'mcp_servers.assistant.url = {repr(mcp_url)}',
+            f'model_reasoning_effort = {repr(reasoning_effort)}',
+        ]
         cmd = [
             self.codex_command,
             "exec",
-            "--config", config_override,
             "--cd", str(work_dir),
             "--skip-git-repo-check",
-            prompt,
+            "--model", model,
+            "--sandbox", "read-only",
         ]
+        
+        # Add config overrides
+        for config_override in config_overrides:
+            cmd.extend(["--config", config_override])
+        
+        cmd.append(prompt)
         
         return cmd
 

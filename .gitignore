@@ -224,3 +224,4 @@ __marimo__/
 /.ubuntu.venv/
 /rule_cache/
 /logs/
+/codex_docs/

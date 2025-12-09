@@ -1,9 +1,11 @@
 """CLI entry point for MCP server."""
 import asyncio
+import logging
 import os
 import sys
 
 from erc3 import ERC3
+from rich.logging import RichHandler
 
 from src.assistant.api.client import AssistantClient
 from src.assistant.mcp.server import create_mcp_server
@@ -13,7 +15,12 @@ from dotenv import load_dotenv
 
 def main():
     load_dotenv()
-    
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(message)s",
+        datefmt="[%X]",
+        handlers=[RichHandler(rich_tracebacks=True, show_path=False)],
+    )
     # Get session_id and task_id from environment variables
     session_id = os.getenv("ERC3_SESSION_ID")
     task_id = os.getenv("ERC3_TASK_ID")

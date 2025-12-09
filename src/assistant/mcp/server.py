@@ -318,7 +318,23 @@ def create_mcp_server(client: AssistantClient) -> FastMCP:
         outcome: erc3_lib.Outcome,
         links: Optional[list[erc3_lib.AgentLink]] = None,
     ) -> erc3_lib.Resp_ProvideAgentResponse:
-        """Provide agent response with outcome and links."""
+        """
+        Provide agent response with outcome and links.
+
+        Approximate JSON schema for this request:
+        {
+            "message": "string",
+            "outcome": "string",  # One of erc3_lib.Outcome values, e.g. "ok_answer", "denied_security", etc.
+            "links": [
+                {
+                    "kind": "string",
+                    "id": "string",
+                },
+                ...
+            ]
+        }
+        Note: do not try to put json string into links, it should be an actual array.
+        """
         request = erc3_lib.Req_ProvideAgentResponse(
             message=message,
             outcome=outcome,

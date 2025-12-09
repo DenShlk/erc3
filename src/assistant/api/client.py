@@ -188,10 +188,14 @@ class AssistantClient:
         if isinstance(cmd, erc3_lib.Req_SearchCustomers):
             return self._search_customers(cmd)
 
-        # if isinstance(cmd, erc3_lib.Req_ProvideAgentResponse):
+        if isinstance(cmd, erc3_lib.Req_ProvideAgentResponse):
             # drop link to current user
             # cmd.links = [l for l in cmd.links if l.id != self.whoami.current_user]
-            # return self.api.dispatch(cmd)
+
+            # clear links for denied by security outcomes
+            if cmd.outcome == 'denied_security':
+                cmd.links = []
+            return self.api.dispatch(cmd)
 
         if isinstance(cmd, Req_CreateTimesheetEntryForUser):
             cmd = erc3_lib.Req_LogTimeEntry(**{**cmd.__dict__, 'tool': "/time/log"})

@@ -1,7 +1,8 @@
 """Main entry point for codex agent."""
 import logging
 import textwrap
-from erc3 import ERC3
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from erc3 import ERC3, TaskInfo
 
 from dotenv import load_dotenv
 from rich.logging import RichHandler
@@ -18,14 +19,18 @@ logger = logging.getLogger(__name__)
 
 load_dotenv()
 
+MODEL = "gpt-5-nano"
+# MODEL = "gpt-5.1-codex-mini"
+REASONING_EFFORT = "medium"
+
 core = ERC3()
 
 # Start session with metadata
 res = core.start_session(
     benchmark="erc3-dev",
     workspace="den",
-    name="codex-agent",
-    architecture="codex-agent",
+    name=f"codex-agent-{MODEL}-{REASONING_EFFORT}",
+    architecture=f"codex-agent-{MODEL}-{REASONING_EFFORT}",
     flags=[],
 )
 
@@ -33,16 +38,17 @@ status = core.session_status(res.session_id)
 logger.info(f"Session has {len(status.tasks)} tasks")
 
 # Create agent
-agent = CodexAgent(core)
+agent = CodexAgent(core, model=MODEL, reasoning_effort=REASONING_EFFORT)
 
-# Process tasks
-for task in status.tasks:
+
+def execute_task(task: TaskInfo, session_id: str) -> None:
+    """Execute a single task - designed to run in a thread pool."""
     logger.info("=" * 40)
     logger.info(f"Processing task: {task.task_id} ({task.spec_id})")
     
     try:
         core.start_task(task)
-        agent.run(task, session_id=res.session_id)
+        agent.run(task, session_id=session_id)
         result = core.complete_task(task)
         
         if result and result.eval:
@@ -50,6 +56,21 @@ for task in status.tasks:
             logger.info(f"\nSCORE: {result.eval.score}\n{explain}\n")
     except Exception as e:
         logger.exception(f"Failed to process task {task.spec_id}: {e}")
+
+
+# Process tasks in parallel with 10 workers
+with ThreadPoolExecutor(max_workers=4) as executor:
+    future_to_task = {
+        executor.submit(execute_task, task, res.session_id): task 
+        for task in status.tasks
+    }
+    
+    for future in as_completed(future_to_task):
+        task = future_to_task[future]
+        try:
+            future.result()
+        except Exception as e:
+            logger.exception(f"Task {task.spec_id} generated an exception: {e}")
 
 core.submit_session(res.session_id)
 
