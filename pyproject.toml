@@ -10,6 +10,7 @@ dependencies = [
     "rich>=13.0.0",
     "llm-sandbox[docker]>=0.3.25",
     "openai>=2.8.1",
+    "requests>=2.31.0",
 ]
 
 [[tool.uv.index]]

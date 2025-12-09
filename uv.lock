@@ -329,6 +329,7 @@ dependencies = [
     { name = "fastmcp" },
     { name = "llm-sandbox", extra = ["docker"] },
     { name = "openai" },
+    { name = "requests" },
     { name = "rich" },
 ]
 
@@ -344,6 +345,7 @@ requires-dist = [
     { name = "fastmcp", specifier = ">=2.0.0" },
     { name = "llm-sandbox", extras = ["docker"], specifier = ">=0.3.25" },
     { name = "openai", specifier = ">=2.8.1" },
+    { name = "requests", specifier = ">=2.31.0" },
     { name = "rich", specifier = ">=13.0.0" },
 ]
 
