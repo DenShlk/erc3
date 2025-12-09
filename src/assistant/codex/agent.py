@@ -1,4 +1,5 @@
 import logging
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -6,6 +7,7 @@ from pathlib import Path
 from erc3 import ERC3, Erc3Client, TaskInfo
 
 from src.assistant.mcp.context import mcp_server
+from src.assistant.codex.mitm import LLMMiddlewareServer
 
 logger = logging.getLogger(__name__)
 
@@ -41,19 +43,23 @@ class CodexAgent:
             
             logger.info(f"Successfully dumped {len(paths)} files to {docs_dir}")
             
-            # Step 2: Start MCP server
-            with mcp_server(session_id=session_id, task_id=task.task_id) as server:
-                mcp_url = f"{server.url}/mcp"
-                logger.info(f"MCP server running at {mcp_url}")
+            # Step 2: Start LLM MITM server for logging
+            with LLMMiddlewareServer(core=self.core, task=task) as mitm_server:
+                mitm_url = f"http://{mitm_server.host}:{mitm_server.port}"
 
-                prompt = self._build_prompt(task, erc_client)
-                
-                # Step 3: Build codex command
-                codex_cmd = self._build_codex_command(prompt, docs_dir, mcp_url)
-                logger.info(f"Running codex command: {' '.join(codex_cmd)}")
-                
-                # Step 4: Run codex CLI and wait
-                self._run_codex_cli(codex_cmd, docs_dir)
+                # Step 3: Start MCP server
+                with mcp_server(session_id=session_id, task_id=task.task_id) as server:
+                    mcp_url = f"{server.url}/mcp"
+                    logger.info(f"MCP server running at {mcp_url}")
+
+                    prompt = self._build_prompt(task, erc_client)
+                    
+                    # Step 4: Build codex command
+                    codex_cmd = self._build_codex_command(prompt, docs_dir, mcp_url)
+                    logger.info(f"Running codex command: {' '.join(codex_cmd)}")
+                    
+                    # Step 5: Run codex CLI with OPENAI_BASE_URL set
+                    self._run_codex_cli(codex_cmd, docs_dir, mitm_url)
 
     def _build_prompt(self, task: TaskInfo, erc_client: Erc3Client) -> str:
         return f"""
@@ -124,15 +130,20 @@ User WhoAmI: {erc_client.who_am_i().model_dump_json(indent=2)}
         
         return cmd
 
-    def _run_codex_cli(self, cmd: list[str], work_dir: Path) -> None:
+    def _run_codex_cli(self, cmd: list[str], work_dir: Path, mitm_url: str) -> None:
         """
         Run codex CLI command and wait for completion.
         
         Args:
             cmd: Command to run
             work_dir: Working directory
+            mitm_url: MITM server URL to set as OPENAI_BASE_URL
         """
         logger.info(f"Executing codex CLI in {work_dir}...")
+        
+        # Set OPENAI_BASE_URL environment variable
+        env = os.environ.copy()
+        env['OPENAI_BASE_URL'] = mitm_url
         
         try:
             # Run the command
@@ -142,6 +153,7 @@ User WhoAmI: {erc_client.who_am_i().model_dump_json(indent=2)}
                 check=True,
                 capture_output=False,  # Let output go to stdout/stderr
                 text=True,
+                env=env,
             )
             logger.info("Codex CLI completed successfully")
         except subprocess.CalledProcessError as e:

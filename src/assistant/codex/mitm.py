@@ -204,7 +204,6 @@ class LLMMiddlewareHandler(BaseHTTPRequestHandler):
         """Extract text content from response output items."""
         if not output_items:
             raise ValueError("output_items cannot be empty")
-        
         text_parts = []
         for item in output_items:
             if item['type'] == 'message':
@@ -213,6 +212,9 @@ class LLMMiddlewareHandler(BaseHTTPRequestHandler):
                     if content_item['type'] == 'output_text':
                         text = content_item['text']
                         text_parts.append(text)
+            elif item['type'] == 'function_call':
+                args = ''.join(f"    {k}={v},\n" for k, v in json.loads(item['arguments']).items())
+                text_parts.append(f"{item['name']}(\n{args})")
         
         return ''.join(text_parts)
     
@@ -264,7 +266,6 @@ class LLMMiddlewareServer:
         self.server = ReusableHTTPServer((self.host, self.port), handler_factory)
         
         def run_server():
-            logger.info(f"LLM middleware server starting on http://{self.host}:{self.port}")
             try:
                 self.server.serve_forever()
             except Exception as e:
@@ -313,7 +314,7 @@ def create_server(port: Optional[int] = None, core: Optional[ERC3] = None, task:
 
 if __name__ == "__main__":
     import time
-    with LLMMiddlewareServer() as server:
+    with LLMMiddlewareServer(port=8001) as server:
         url = server.start()  # This is redundant but harmless due to the check
         print(f"Server running at {url}. Press Ctrl+C to stop.")
         try:
