@@ -1,6 +1,7 @@
 """HTTP server middleware for intercepting and logging LLM API requests from codex CLI."""
 import json
 import logging
+import socket
 import threading
 import time
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -19,6 +20,15 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger(__name__)
+
+
+def find_free_port() -> int:
+    """Find a free port by binding to port 0 and getting the assigned port."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(('', 0))
+        s.listen(1)
+        port = s.getsockname()[1]
+    return port
 
 
 class ReusableHTTPServer(HTTPServer):
@@ -229,11 +239,14 @@ class LLMMiddlewareServer:
     
     def __init__(
         self,
-        port: int,
+        port: Optional[int] = None,
         core: Optional[ERC3] = None,
         task: Optional[TaskInfo] = None,
         host: str = "localhost"
     ):
+        if port is None:
+            port = find_free_port()
+            logger.info(f"Auto-selected free port: {port}")
         self.port = port
         self.host = host
         self.core = core
@@ -294,13 +307,13 @@ class LLMMiddlewareServer:
         self.stop()
 
 
-def create_server(port: int, core: Optional[ERC3] = None, task: Optional[TaskInfo] = None) -> LLMMiddlewareServer:
-    """Create a new LLM middleware server on the specified port."""
+def create_server(port: Optional[int] = None, core: Optional[ERC3] = None, task: Optional[TaskInfo] = None) -> LLMMiddlewareServer:
+    """Create a new LLM middleware server on the specified port. If port is None, a free port will be automatically selected."""
     return LLMMiddlewareServer(port, core, task)
 
 if __name__ == "__main__":
     import time
-    with LLMMiddlewareServer(port=8001) as server:
+    with LLMMiddlewareServer() as server:
         url = server.start()  # This is redundant but harmless due to the check
         print(f"Server running at {url}. Press Ctrl+C to stop.")
         try:
