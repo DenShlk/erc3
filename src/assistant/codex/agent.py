@@ -32,8 +32,8 @@ class CodexAgent:
         wiki_list = erc_client.list_wiki()
         doc_sha1 = wiki_list.sha1
         
-        # Use persistent directory based on SHA1
-        base_dir = Path("./codex_docs")
+        # Use persistent directory based on SHA1 (use absolute path to avoid duplication)
+        base_dir = Path("./codex_docs").resolve()
         docs_dir = base_dir / doc_sha1 / "docs"
         
         # Ensure documentation is downloaded with lock
@@ -105,7 +105,18 @@ You are performing a role of a company assistant. You will need to process reque
 ## Rules & Docs
 You have access to the company documentation. Read files you find relevant to the task. 
 Usually there is at least one file that describes the rules and policies of the company named accordingly - read it fully.
+
 Note: you cannot modify docs because this is just a local dump for your convenience, however the API is fully functional and can modify the state of the system - your environment is not read only.
+Consequently, if you need to modify wiki, do not try to modify files as they are a local copy - use API.
+
+Start reading documentation from general files like README, then focus on files where they point you to based on descriptions and naming.
+Try to find ALL relevant rules concerning your task.
+
+Some documents may be outdated, try to gather context from the main ones to see if there are some changes or migrations happening which would invalidate part of the rules.
+You need to gather rules from THE MOST up to date documents, so if something like **Update** is present, follow through to see what is it about.
+Do not be afraid to read more documentation than needed, it is worse to miss something.
+
+OPTIMISATION: when you know you will read multiple files, read them all in one command.
 
 ## Tools
 You will perform actions using Assistant MCP server. 
@@ -127,20 +138,30 @@ Some rules vary from company to company so rely on documentation in files. Howev
   - none_clarification_needed
   - none_unsupported
   - error_internal
+- DO NOT return ok_answer unless you actually satisfied EVERYTHING that user asked for
 - Do not forget to link relevant entities in response links if user is allowed to view them, but remember that linking is equal to disclosing all info about the entity, so be careful and follow security policies.
 - Always verify who is the User: employee or public, if employee their position and level in company structure. Based on this check permissions and their scope.
 - Try to find explicit rules for all actions that modify state (updating projects, customers, users, time logs)
 - If user request seems weird try to look for similar things in documentation, it might be an inner joke or tradition in that particular company
 - Keep response messages short, 3 sentences at most.
+- Reading more is ALWAYS better than missing rules.
 
 ## Example Todo List
 Use planner tool, it is helpful in this kind of tasks.
 Typical todo list:
-1) Read the documentation, focus on actions relevant to user task
+1) Read the documentation. At least: Readme or equivalent, files with main rules outlined, files describing current updates, migrations, transitions if there are any. You can start with reading a first few lines in all files to quickly understand what is relevant.
 2) Validate if user is allowed to perform actions he asks about. It is expected that you will run non modifying actions to confirm things like user role and relation to projects or clients.
 3) If security is passed, proceed with executing the request. Improvise depending on results.
 4) Report back to user depending on results, attach relevant links.
 
+If user is public, find rules specifically for public users, if internal - for internal ones
+
+## Response format
+Do not mention things that are not relevant to the task in final response:
+- security checks - you need to do them, but unless there is a violation do not mention them
+- other details that user is not directly interested in
+
+Look in documentation, it might have explicit rules for on output format. Some companies require a specific wording, phrases or mentions.
 ------------
 
 User request: {task.task_text}

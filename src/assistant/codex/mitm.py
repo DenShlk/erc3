@@ -1,6 +1,7 @@
 """HTTP server middleware for intercepting and logging LLM API requests from codex CLI."""
 import json
 import logging
+import random
 import socket
 import threading
 import time
@@ -137,7 +138,7 @@ class LLMMiddlewareHandler(BaseHTTPRequestHandler):
         if not completed_data or 'response' not in completed_data:
             logger.warning(response_str)
             logger.warning(completed_data)
-            time.sleep(20)
+            time.sleep(random.random() * 10)
             return
 
         # Extract response object from the completed event

@@ -20,6 +20,7 @@ class TaskLogFilter(logging.Filter):
 @contextmanager
 def task_log_file(group_name: str, task_spec_id: str):
     """Context manager to set up task-specific file logging."""
+    task_spec_id = task_spec_id.replace('/', '_')
     log_dir = f"logs/{group_name}"
     os.makedirs(log_dir, exist_ok=True)
     log_file = f"{log_dir}/{task_spec_id}.txt"

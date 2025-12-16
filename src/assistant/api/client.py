@@ -18,6 +18,7 @@ class AssistantClient:
     def __init__(self, api: Erc3Client):
         self.api = api
         self.whoami = api.who_am_i()
+        self.already_responded = False
 
     @staticmethod
     def _retry_page_limit[RespT: BaseModel](func: Callable[[int], RespT]) -> RespT:
@@ -107,7 +108,7 @@ class AssistantClient:
 
     def _search_time_entry(self, req: erc3_lib.Req_SearchTimeEntries) -> erc3_lib.Resp_SearchTimeEntries:
         def _search(page_limit: int) -> erc3_lib.Resp_SearchTimeEntries:
-            entries = []
+            entries: list[erc3_lib.TimeEntryWithID] = []
             next_offset = 0
             while True:
                 req.offset = next_offset
@@ -116,7 +117,9 @@ class AssistantClient:
                 entries.extend(result.entries or [])
                 next_offset = result.next_offset
                 if next_offset == -1:
-                    return erc3_lib.Resp_SearchTimeEntries(entries=entries, next_offset=-1)
+                    hours = sum(e.hours for e in entries)
+                    billable_hours = sum(e.hours for e in entries if e.billable)
+                    return erc3_lib.Resp_SearchTimeEntries(entries=entries, next_offset=-1, total_hours=hours, total_billable=billable_hours, total_non_billable=hours - billable_hours)
 
         return self._retry_page_limit(_search)
 
@@ -192,10 +195,15 @@ class AssistantClient:
             # drop link to current user
             # cmd.links = [l for l in cmd.links if l.id != self.whoami.current_user]
 
+            if self.already_responded:
+                raise RuntimeError("Already responded to this task, please finish execution")
+
             # clear links for denied by security outcomes
             if cmd.outcome == 'denied_security':
                 cmd.links = []
-            return self.api.dispatch(cmd)
+            result = self.api.dispatch(cmd)
+            self.already_responded = True
+            return result
 
         if isinstance(cmd, Req_CreateTimesheetEntryForUser):
             cmd = erc3_lib.Req_LogTimeEntry(**{**cmd.__dict__, 'tool': "/time/log"})

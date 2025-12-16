@@ -3,7 +3,7 @@ from typing import Annotated
 
 from annotated_types import MinLen, MaxLen
 from erc3 import erc3 as erc_lib, Erc3Client, TaskInfo, ApiException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from src.assistant.api.client import AssistantClient
 from src.assistant.api.models import ApiRequest
@@ -138,7 +138,12 @@ User WhoAmI: {erc_api.whoami.model_dump_json(indent=2)}
 
         for step in range(20):
             logger.info(f'Step {step}...')
-            action = self.executor_llm.query(task, messages, NextStepResponse)
+            try:
+                action = self.executor_llm.query(task, messages, NextStepResponse)
+            except ValidationError:
+                messages.append({"role": "assistant", "content": "Model produced invalid or too long response on the last turn. Please try again."})
+                continue
+
             action_req = action.first_step_from_plan
 
             action_txt = action_req.model_dump_json(indent=2)

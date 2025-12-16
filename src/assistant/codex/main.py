@@ -19,19 +19,19 @@ logger = logging.getLogger(__name__)
 
 load_dotenv()
 
-MODEL = "gpt-5-nano"
-# MODEL = "gpt-5.1-codex-mini"
+# MODEL = "gpt-5-nano"
+MODEL = "gpt-5.1-codex-mini"
 REASONING_EFFORT = "medium"
 
 core = ERC3()
 
 # Start session with metadata
 res = core.start_session(
-    benchmark="erc3-dev",
+    benchmark="erc3-prod",
     workspace="den",
     name=f"codex-agent-{MODEL}-{REASONING_EFFORT}",
     architecture=f"codex-agent-{MODEL}-{REASONING_EFFORT}",
-    flags=[],
+    flags=["compete_accuracy"],
 )
 
 status = core.session_status(res.session_id)
@@ -59,7 +59,7 @@ def execute_task(task: TaskInfo, session_id: str) -> None:
 
 
 # Process tasks in parallel with 10 workers
-with ThreadPoolExecutor(max_workers=4) as executor:
+with ThreadPoolExecutor(max_workers=3) as executor:
     future_to_task = {
         executor.submit(execute_task, task, res.session_id): task 
         for task in status.tasks

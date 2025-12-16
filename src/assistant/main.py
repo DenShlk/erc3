@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from openai.types.shared_params import Reasoning
 from rich.logging import RichHandler
 
-from src.assistant.doc_mapper.agent import MappedDocAgent
+from src.assistant.distill.agent import DistillAgent
 from src.llm import LLMClient
 from src.openai_fix.fix import fix_openai
 from src.logs import task_log_file
@@ -29,18 +29,18 @@ fix_openai()
 
 core = ERC3()
 
-agent = MappedDocAgent(
-    mapper_llm=LLMClient(api=core, model="gpt-5-nano", reasoning=Reasoning(effort="low"), max_tokens=10000),
-    executor_llm=LLMClient(api=core, model="gpt-5-mini", reasoning=Reasoning(effort="low"), max_tokens=3000),
+agent = DistillAgent(
+    distiller_llm=LLMClient(api=core, model="gpt-5", reasoning=Reasoning(effort="medium"), max_tokens=10000),
+    executor_llm=LLMClient(api=core, model="gpt-5", reasoning=Reasoning(effort="medium"), max_tokens=4000),
 )
 
 # Start session with metadata
 res = core.start_session(
-    benchmark="erc3-dev",
+    benchmark="erc3-prod",
     workspace="den",
     name=agent.config(),
     architecture=agent.config(),
-    flags=['sgr'],
+    flags=['sgr', 'compete_accuracy'],
 )
 
 status = core.session_status(res.session_id)
@@ -52,12 +52,13 @@ interesting_tasks = [
     # 'project_status_change_by_lead',
     # 'not_available_feature',
     # 'add_time_entry_me',
-    'ceo_raises_salary',
+    # 't102',
 ]
 
 
 def execute_task(task):
     """Execute a single task - designed to run in a thread pool."""
+    task.spec_id = task.spec_id.strip()
     with task_log_file(log_group_name, task.spec_id):
         logger.info("="*40)
         logger.info(f"Starting Task: {task.task_id} ({task.spec_id}): {task.task_text}")
@@ -87,7 +88,7 @@ tasks_to_run = [
 ]
 
 # Execute tasks in parallel with 10 workers
-with ThreadPoolExecutor(max_workers=10) as executor:
+with ThreadPoolExecutor(max_workers=15) as executor:
     future_to_task = {executor.submit(execute_task, task): task for task in tasks_to_run}
     
     for future in as_completed(future_to_task):

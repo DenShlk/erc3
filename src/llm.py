@@ -23,16 +23,18 @@ class LLMClient:
 
     def query[RespT: BaseModel](self, task: TaskInfo, messages: list[dict], response_format: type[RespT]) -> RespT:
         started = time.time()
+        cache_key = f"{task.spec_id}_{response_format.__name__}"
+        if 'Distill' in response_format.__name__:
+            cache_key = response_format.__name__
         resp = self.llm_client.responses.parse(
             input=messages,
             model=self.model,
             reasoning=self.reasoning,
             text_format=response_format,
             max_output_tokens=self.max_tokens,
-            prompt_cache_key=f"{task.spec_id}_{response_format.__name__}" # add name to separate stages
+            prompt_cache_key=cache_key # add name to separate stages
         )
 
-        # TODO: verify resp fields
         self.api.log_llm(
             task_id=task.task_id,
             model=self.model,
