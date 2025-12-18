@@ -1,9 +1,37 @@
 # ERC3 Solution
 
-## packages
-Always use uv
+## Structure
+- store - solutions for store bench
+  - coding_agent - 100% acc, uses code execution with simple exec() sandbox
+  - i don't really remember other ones, but they all fail to solve combinatorics in laser printer and soda tasks
+- assistant
+  - **distill** - used in final submission, looks at the whole doc and current task, outputs a summary of useful info and hands it over to executor agent. Result: 49% acc on PROD bench.
+  - **codex** - run codex cli in a folder with dumped docs and connected to an MCP server to solve the task. Results: 56% on PROD bench
+    - To log llm calls we host a small mitm server that proxies them
+    - OpenAI rate limits are too strict to process all 100 tasks in an hour, so I reverted to distill agent in prize round.
+    - Somehow MCP does not use SO (even though it is passed to model as regular functions!) so some calls fail with invalid params.
+    - It creates a ton of llm requests, so we use gpt-5.1-codex-**mini** which means the core model is kinda stupid. Would be interesting to do somethin like this with claude code since it can combine sonnet + haiku for efficiency.
+    - because there are a lot of separate process there are weird issues like MCP server randomly dying and Codex being stuck without API.
+  - api - custom api client with fixes and helpers, used in some agents instead of raw api
+  - checklist - for each request type generate a checklist that needs to be all green to allow it, then verify on each request. Results: not much better then baseline, too noisy
+  - doc_mapper - try to create a structured summary from a documentation. Result: also too noisy
+  - doc2code - not implemented, planned to generate custom functions and tests for them to validate security rules. Abandoned due to complexity and likelihood of missing all the same details other agents do.
+  - mcp - MCP server that provides functions from our api client
 
-## Starting LiteLLM Proxy
+## Implementation details
+
+### Fixed in erc sdk:
+
+```python
+# dtos.py
+EmployeeID = Annotated[str, Field(description='Employee identifier')]
+DriveID    = Annotated[str, Field(description='Drive identifier')]
+CompanyID  = Annotated[str, Field(description='Company identifier')]
+ProjectID  = Annotated[str, Field(description='Project identifier')]
+TimeEntryID = Annotated[str, Field(description='Time entry identifier')]
+```
+
+### Starting LiteLLM Proxy (useful for dev, not used in final bench)
 
 ```bash
 uv run litellm --config litellm_config.yaml --port 4000
@@ -19,7 +47,7 @@ uv run litellm --config litellm_config.yaml --port 4000 --detailed_debug > litel
 The proxy will cache all requests to disk with unlimited TTL in `./.litellm_cache/`.
 
 
-## Caching
+### Caching (also not used for final run)
 We had to patch litellm to properly compute keys for cacheing with SO.
 
 in file:
@@ -54,13 +82,3 @@ update:
 ```
 
 
-## Fixed in erc sdk:
-
-```python
-# dtos.py
-EmployeeID = Annotated[str, Field(description='Employee identifier')]
-DriveID    = Annotated[str, Field(description='Drive identifier')]
-CompanyID  = Annotated[str, Field(description='Company identifier')]
-ProjectID  = Annotated[str, Field(description='Project identifier')]
-TimeEntryID = Annotated[str, Field(description='Time entry identifier')]
-```
